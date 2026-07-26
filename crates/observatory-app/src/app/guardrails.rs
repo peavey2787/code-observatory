@@ -1,0 +1,206 @@
+use eframe::egui::{self, RichText};
+use observatory_config::serialize_basic_config;
+use observatory_domain::AgentAccessMode;
+use observatory_guard::{capture_structure_baselines, safe_write, safe_write_with_lease};
+
+use super::{ObservatoryApp, View};
+use crate::{theme::{ACCENT, DANGER, GOOD, MUTED}, widgets};
+
+impl ObservatoryApp {
+    pub(crate) fn guardrails_view(&mut self, ui: &mut egui::Ui) {
+        widgets::page_title(ui, "Guardrails and locks", "Keep common choices simple, while advanced policy remains available in one separate file.");
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+
+        widgets::section_title(ui, "AI-agent access");
+        ui.label(RichText::new("The gate coordinates agents that use the included wrapper or lease protocol. It is not an operating-system sandbox.").color(MUTED));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let observe_selected = self.access.as_ref().is_some_and(|state| state.mode == AgentAccessMode::ObserveOnly);
+            let cooperative_selected = self.access.as_ref().is_some_and(|state| state.mode == AgentAccessMode::Cooperative);
+            let locked_selected = self.access.as_ref().is_some_and(|state| state.mode == AgentAccessMode::Locked);
+            if access_card(ui, "Observe only", "Inspection is allowed. Agent writes are denied.", ACCENT, observe_selected) {
+                self.set_agent_mode(AgentAccessMode::ObserveOnly);
+            }
+            if access_card(ui, "Cooperative", "Wrapped write sessions share the project lease; integrations should use hash checks.", GOOD, cooperative_selected) {
+                self.set_agent_mode(AgentAccessMode::Cooperative);
+            }
+            if access_card(ui, "Locked", "The observatory holds the lease; wrapped agents are refused.", DANGER, locked_selected) {
+                self.set_agent_mode(AgentAccessMode::Locked);
+            }
+        });
+
+        ui.add_space(18.0);
+        widgets::section_title(ui, "Basic limits");
+        let mut changed = false;
+        if let Some(config) = self.config.as_mut() {
+            egui::Grid::new("basic_limits").num_columns(3).spacing([18.0, 10.0]).show(ui, |ui| {
+                changed |= usize_setting(ui, "Maximum lines per file", &mut config.basic.max_file_lines, 50..=10_000);
+                ui.label(RichText::new("Refactor pressure, not a language rule").small().color(MUTED));
+                ui.end_row();
+                changed |= usize_setting(ui, "Maximum functions per file", &mut config.basic.max_functions_per_file, 1..=500);
+                ui.label(RichText::new("Counts functions and methods").small().color(MUTED));
+                ui.end_row();
+                changed |= usize_setting(ui, "Maximum lines per function", &mut config.basic.max_function_lines, 5..=2_000);
+                ui.label(RichText::new("Long definitions enter the review queue").small().color(MUTED));
+                ui.end_row();
+                changed |= usize_setting(ui, "Maximum complexity", &mut config.basic.max_complexity_per_function, 1..=100);
+                ui.label(RichText::new("Estimated cyclomatic complexity").small().color(MUTED));
+                ui.end_row();
+                ui.label("Minimum readability");
+                changed |= ui.add(egui::DragValue::new(&mut config.basic.minimum_readability_score).range(0..=100)).changed();
+                ui.label(RichText::new("Weighted heuristic score").small().color(MUTED));
+                ui.end_row();
+                ui.label("Minimum coverage %");
+                changed |= ui.add(egui::DragValue::new(&mut config.basic.minimum_coverage_percent).range(0.0..=100.0).speed(0.5)).changed();
+                ui.label(RichText::new("Applied when LCOV exists").small().color(MUTED));
+                ui.end_row();
+                ui.label("Maximum duplication %");
+                changed |= ui.add(egui::DragValue::new(&mut config.basic.maximum_duplication_percent).range(0.0..=100.0).speed(0.5)).changed();
+                ui.label(RichText::new("Cross-file five-line shingles").small().color(MUTED));
+                ui.end_row();
+            });
+        } else {
+            ui.spinner();
+            return;
+        }
+        self.guardrails_dirty |= changed;
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(self.guardrails_dirty, egui::Button::new("Save basic limits"))
+                .clicked()
+            {
+                self.save_basic_limits(&root);
+            }
+            if ui.button("Reload policies from disk").clicked() {
+                self.reload_config();
+            }
+        });
+
+        ui.add_space(18.0);
+        widgets::section_title(ui, "Structure locks");
+        let Some(config) = self.config.clone() else {
+            return;
+        };
+        for rule in config.all_structure_locks() {
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    widgets::severity_badge(ui, rule.severity);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(&rule.name).strong());
+                        ui.label(RichText::new(format!("{:?} · roots: {}", rule.kind, rule.roots.join(", "))).small().color(MUTED));
+                        ui.label(RichText::new(format!(
+                            "deny additions: {} · deny removals: {} · lock edges: {}",
+                            rule.deny_new_paths, rule.deny_removed_paths, rule.lock_dependency_edges
+                        )).small().color(MUTED));
+                    });
+                });
+            });
+            ui.add_space(5.0);
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Capture current structure as baseline").clicked() {
+                match self.snapshot.as_ref().map(|snapshot| capture_structure_baselines(snapshot, &config)) {
+                    Some(Ok(paths)) => {
+                        self.status = format!("Captured {} structure baselines", paths.len());
+                        self.request_scan();
+                    }
+                    Some(Err(error)) => self.status = format!("Could not capture baselines: {error}"),
+                    None => self.status = "No snapshot is available yet".to_owned(),
+                }
+            }
+            if ui.button("Edit advanced policy").clicked() {
+                self.load_editor(std::path::Path::new(".observatory/advanced.toml"));
+                self.current_view = View::Editor;
+            }
+            if ui.button("Edit basic policy as TOML").clicked() {
+                self.load_editor(std::path::Path::new(".observatory/config.toml"));
+                self.current_view = View::Editor;
+            }
+        });
+    }
+
+    fn save_basic_limits(&mut self, root: &std::path::Path) {
+        let Some(config) = self.config.as_ref() else {
+            self.status = "Guardrail configuration is unavailable".to_owned();
+            return;
+        };
+        let Some(expected_hash) = self.basic_config_hash.clone() else {
+            self.status = "Basic policy fingerprint is unavailable; reload policies first".to_owned();
+            return;
+        };
+        let content = match serialize_basic_config(&config.basic) {
+            Ok(content) => content,
+            Err(error) => {
+                self.status = format!("Could not serialize guardrails: {error}");
+                return;
+            }
+        };
+        let path = root.join(".observatory/config.toml");
+        let result = if let Some(lease) = &self.exclusive_lease {
+            safe_write_with_lease(
+                root,
+                &path,
+                &expected_hash,
+                &content,
+                config.advanced.backup_generations,
+                lease,
+            )
+        } else {
+            safe_write(
+                root,
+                &path,
+                &expected_hash,
+                &content,
+                config.advanced.backup_generations,
+            )
+        };
+        match result {
+            Ok(receipt) => {
+                self.basic_config_hash = Some(receipt.new_hash);
+                self.guardrails_dirty = false;
+                self.status = "Basic guardrails saved safely".to_owned();
+                self.request_scan();
+            }
+            Err(error) => {
+                self.status = format!(
+                    "Basic guardrail save aborted; reload policies before retrying: {error}"
+                );
+            }
+        }
+    }
+}
+
+fn usize_setting(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut usize,
+    range: std::ops::RangeInclusive<usize>,
+) -> bool {
+    ui.label(label);
+    ui.add(egui::DragValue::new(value).range(range)).changed()
+}
+
+fn access_card(
+    ui: &mut egui::Ui,
+    title: &str,
+    detail: &str,
+    color: egui::Color32,
+    selected: bool,
+) -> bool {
+    egui::Frame::new()
+        .fill(if selected { color.gamma_multiply(0.18) } else { crate::theme::PANEL_ALT })
+        .stroke(egui::Stroke::new(if selected { 1.5 } else { 1.0 }, color.gamma_multiply(if selected { 1.0 } else { 0.35 })))
+        .corner_radius(8)
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_min_width(210.0);
+            ui.label(RichText::new(title).strong().color(color));
+            ui.label(RichText::new(detail).small().color(MUTED));
+        })
+        .response
+        .interact(egui::Sense::click())
+        .clicked()
+}

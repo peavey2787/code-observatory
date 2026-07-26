@@ -1,0 +1,18 @@
+[package]
+name = "observatory-headless"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+observatory-analysis = { path = "../../crates/observatory-analysis" }
+observatory-config = { path = "../../crates/observatory-config" }
+observatory-git = { path = "../../crates/observatory-git" }
+observatory-guard = { path = "../../crates/observatory-guard" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT_DIR"
+
+section() {
+  printf '\n================================================================================\n%s\n================================================================================\n' "$1"
+}
+
+section 'Repository policy'
+python3 qa/tools/policy-check.py
+
+section 'Formatting'
+cargo fmt --all --check
+
+section 'Workspace check'
+cargo check --workspace --all-targets --all-features
+
+section 'Clippy'
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+section 'Tests'
+cargo test --workspace --all-features
+
+section 'Documentation'
+RUSTDOCFLAGS='-D warnings' cargo doc --workspace --all-features --no-deps
+
+printf '\nAll Code Observatory validation passed.\n'

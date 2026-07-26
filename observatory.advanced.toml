@@ -1,0 +1,58 @@
+# Optional advanced overrides. The application works without this file.
+include = ["*", "**/*"]
+exclude = [
+  "**/.git/**",
+  "**/target/**",
+  "**/node_modules/**",
+  "**/vendor/**",
+  "**/.observatory/**",
+]
+max_file_bytes = 2097152
+periodic_rescan_seconds = 30
+symbol_link_confidence_floor = 0.55
+temporal_coupling_min_commits = 3
+temporal_coupling_threshold = 0.60
+backup_generations = 20
+
+[readability_weights]
+line_length = 0.20
+comment_balance = 0.15
+function_size = 0.30
+nesting = 0.20
+naming = 0.15
+
+[impact]
+include_probable_references = true
+include_temporal_coupling = true
+maximum_results_per_group = 200
+
+[regressions]
+average_complexity_increase = 0.5
+maximum_complexity_increase = 2
+readability_drop = 3.0
+duplication_increase_percent = 1.0
+code_growth_percent = 15.0
+
+# Add project-specific commands to continuously detect test or validation regressions.
+# Commands execute directly without a shell and are disabled only when `enabled = false`.
+# [[validation_commands]]
+# name = "workspace tests"
+# program = "cargo"
+# args = ["test", "--workspace", "--all-features"]
+# enabled = true
+# timeout_seconds = 600
+
+[[language_overrides]]
+extensions = ["rs"]
+max_file_lines = 650
+max_complexity_per_function = 15
+
+[[structure_locks]]
+name = "test-layout"
+kind = "test"
+roots = ["qa/tests", "crates"]
+include = ["**/tests/**", "**/*test*.rs"]
+deny_new_paths = false
+deny_removed_paths = true
+lock_dependency_edges = false
+severity = "warning"

@@ -1,0 +1,20 @@
+[package]
+name = "observatory-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+observatory-domain = { path = "../../crates/observatory-domain" }
+observatory-languages = { path = "../../crates/observatory-languages" }
+
+[[bin]]
+name = "parse-source"
+path = "fuzz_targets/parse_source.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,21 @@
+[package]
+name = "code-observatory-app"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "code-observatory"
+path = "src/main.rs"
+
+[dependencies]
+eframe.workspace = true
+observatory-config = { path = "../observatory-config" }
+observatory-domain = { path = "../observatory-domain" }
+observatory-engine = { path = "../observatory-engine" }
+observatory-guard = { path = "../observatory-guard" }
+rfd.workspace = true
+
+[lints]
+workspace = true

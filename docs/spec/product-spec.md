@@ -1,0 +1,53 @@
+# Product specification
+
+## Purpose
+
+Code Observatory is a codebase comprehension and governance environment. Its default action is observation, not editing. It continuously builds a four-layer model:
+
+1. physical files and folders;
+2. Tree-sitter definitions and syntax structure;
+3. imports, calls, and probabilistic cross-references;
+4. Git changes, history, and temporal coupling.
+
+The model answers five questions quickly:
+
+- What exists?
+- How is it connected?
+- What changed?
+- What quality or structure regressed?
+- Which APIs, behaviors, callers, and tests are affected?
+
+## Primary workflows
+
+### Open and observe
+
+The user opens any local project. The application creates `.observatory/` state, scans without holding source-file handles, imports Git and LCOV data when available, and displays a repository snapshot.
+
+### Navigate
+
+The code map exposes files, symbols, line ranges, signatures, metrics, and resolved callers. Search covers both paths and symbol names.
+
+### Review changes
+
+The diff view displays the working-tree patch. The impact view maps changed files to public symbols, executable definitions, callers, temporally coupled files, and tests. Every inferred relationship carries a confidence level.
+
+### Govern structure
+
+Basic limits handle subjective team choices such as lines per file, functions per file, complexity, readability, coverage, and duplication. Advanced policy supports per-language overrides and generic structure locks.
+
+### Edit deliberately
+
+The editor is a fallback tool. It uses a project write lease, a content-hash precondition, a backup, and same-directory replacement. A detected concurrent edit aborts the save and preserves the in-memory buffer.
+
+## Non-goals
+
+- Replacing a full language compiler or language server.
+- Claiming exact cross-language type resolution from names alone.
+- Acting as a security sandbox for arbitrary processes with the same OS permissions.
+- Holding project files open or using mandatory source-file locks during analysis.
+- Becoming a configuration platform with hundreds of independent toggles.
+
+
+## Validation commands
+
+Projects may opt into continuous test or verification commands in the advanced policy. Each command is a program plus argument vector rather than a shell string. The reviewer records status, exit code, duration, and bounded output. A timeout terminates the child process and reports a warning; a non-zero exit reports an error. Commands are not enabled by default because appropriate validation is project-specific and may be expensive.

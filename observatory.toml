@@ -1,0 +1,22 @@
+# Deliberately small day-to-day configuration.
+max_file_lines = 500
+max_functions_per_file = 24
+max_function_lines = 80
+max_complexity_per_function = 12
+minimum_readability_score = 70
+minimum_coverage_percent = 75.0
+maximum_duplication_percent = 8.0
+watch_debounce_ms = 650
+recent_commit_limit = 120
+
+[agent_access]
+default_mode = "observe_only"
+
+[[structure_locks]]
+name = "workspace-layout"
+kind = "general"
+roots = ["crates", "docs", "qa", "examples", "external", "scripts"]
+deny_new_paths = false
+deny_removed_paths = true
+lock_dependency_edges = false
+severity = "error"
