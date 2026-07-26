@@ -6,21 +6,52 @@ use crate::{theme::MUTED, widgets};
 
 impl ObservatoryApp {
     pub(crate) fn impact_view(&mut self, ui: &mut egui::Ui) {
-        widgets::page_title(ui, "Change impact", "See which public APIs, behaviors, callers, and tests are affected by the current Git changes.");
+        widgets::page_title(
+            ui,
+            "Change impact",
+            "See which public APIs, behaviors, callers, and tests are affected by the current Git changes.",
+        );
         let Some(snapshot) = self.snapshot.clone() else {
             ui.spinner();
             return;
         };
         if !snapshot.git.dirty {
-            widgets::empty_state(ui, "Working tree is clean", "Impact appears as soon as Git reports a changed or untracked file.");
+            widgets::empty_state(
+                ui,
+                "Working tree is clean",
+                "Impact appears as soon as Git reports a changed or untracked file.",
+            );
             return;
         }
-        ui.horizontal_wrapped(|ui| {
-            widgets::metric_card(ui, "Changed files", snapshot.affected.changed_files.len(), "direct Git changes");
-            widgets::metric_card(ui, "Public APIs", snapshot.affected.public_apis.len(), "exact changed exports");
-            widgets::metric_card(ui, "Behaviors", snapshot.affected.behaviors.len(), "changed definitions");
-            widgets::metric_card(ui, "Callers", snapshot.affected.callers.len(), "graph and history links");
-            widgets::metric_card(ui, "Tests", snapshot.affected.tests.len(), "likely validation surface");
+        let impact_cards = [
+            (
+                "Changed files",
+                snapshot.affected.changed_files.len(),
+                "direct Git changes",
+            ),
+            (
+                "Public APIs",
+                snapshot.affected.public_apis.len(),
+                "exact changed exports",
+            ),
+            (
+                "Behaviors",
+                snapshot.affected.behaviors.len(),
+                "changed definitions",
+            ),
+            (
+                "Callers",
+                snapshot.affected.callers.len(),
+                "graph and history links",
+            ),
+            (
+                "Tests",
+                snapshot.affected.tests.len(),
+                "likely validation surface",
+            ),
+        ];
+        widgets::responsive_grid(ui, 180.0, 4, &impact_cards, |ui, card| {
+            widgets::metric_card(ui, card.0, card.1, card.2);
         });
         ui.add_space(16.0);
         impact_group(ui, "Public API surface", &snapshot.affected.public_apis);
@@ -29,7 +60,9 @@ impl ObservatoryApp {
         impact_group(ui, "Tests to run", &snapshot.affected.tests);
         widgets::section_title(ui, "Changed files");
         for path in &snapshot.affected.changed_files {
-            ui.label(RichText::new(path.display().to_string()).monospace());
+            ui.add(
+                egui::Label::new(RichText::new(path.display().to_string()).monospace()).wrap(),
+            );
         }
     }
 }
@@ -50,8 +83,10 @@ fn impact_group(ui: &mut egui::Ui, title: &str, items: &[ImpactItem]) {
                         || item.path.display().to_string(),
                         |symbol| format!("{} — {symbol}", item.path.display()),
                     );
-                    ui.label(RichText::new(title).strong());
-                    ui.label(RichText::new(&item.reason).small().color(MUTED));
+                    ui.add(egui::Label::new(RichText::new(title).strong()).wrap());
+                    ui.add(
+                        egui::Label::new(RichText::new(&item.reason).color(MUTED)).wrap(),
+                    );
                 });
             });
         });

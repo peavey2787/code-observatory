@@ -5,7 +5,11 @@ use crate::{theme::MUTED, widgets};
 
 impl ObservatoryApp {
     pub(crate) fn review_view(&mut self, ui: &mut egui::Ui) {
-        widgets::page_title(ui, "Continuous review", "Guardrail violations, parser gaps, structure drift, and regression risks sorted by severity.");
+        widgets::page_title(
+            ui,
+            "Continuous review",
+            "Guardrail violations, parser gaps, structure drift, and regression risks sorted by severity.",
+        );
         let Some(snapshot) = self.snapshot.clone() else {
             ui.spinner();
             return;
@@ -32,23 +36,47 @@ impl ObservatoryApp {
                         ui.label(RichText::new("No command output").small().color(MUTED));
                     } else {
                         let mut output = run.output.clone();
-                        ui.add(
-                            egui::TextEdit::multiline(&mut output)
-                                .font(egui::TextStyle::Monospace)
-                                .desired_rows(8)
-                                .desired_width(f32::INFINITY)
-                                .interactive(false),
-                        );
+                        let output_width = ui.available_width().max(1.0);
+                        egui::ScrollArea::both()
+                            .id_salt(("validation-output", &run.name))
+                            .auto_shrink([false, false])
+                            .max_height(180.0)
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::TextEdit::multiline(&mut output)
+                                        .font(egui::TextStyle::Monospace)
+                                        .desired_rows(8)
+                                        .desired_width(output_width)
+                                        .interactive(false),
+                                );
+                            });
                     }
                 });
             }
             ui.add_space(14.0);
         }
-        ui.horizontal_wrapped(|ui| {
+        let filter_width = ui.available_width().min(420.0).max(120.0);
+        if ui.available_width() < 520.0 {
             ui.label("Filter");
-            ui.add(egui::TextEdit::singleline(&mut self.alert_search).hint_text("title, message, or path…").desired_width(340.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.alert_search)
+                    .hint_text("title, message, or path…")
+                    .desired_width(ui.available_width().max(120.0)),
+            );
             ui.label(RichText::new(format!("{} active", snapshot.alerts.len())).color(MUTED));
-        });
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Filter");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.alert_search)
+                        .hint_text("title, message, or path…")
+                        .desired_width(filter_width),
+                );
+                ui.label(
+                    RichText::new(format!("{} active", snapshot.alerts.len())).color(MUTED),
+                );
+            });
+        }
         ui.add_space(10.0);
         let query = self.alert_search.to_ascii_lowercase();
         let mut shown = 0;
@@ -56,19 +84,35 @@ impl ObservatoryApp {
                 query.is_empty()
                     || alert.title.to_ascii_lowercase().contains(&query)
                     || alert.message.to_ascii_lowercase().contains(&query)
-                    || alert.evidence.path.as_ref().is_some_and(|path| path.to_string_lossy().to_ascii_lowercase().contains(&query))
+                    || alert.evidence.path.as_ref().is_some_and(|path| {
+                        path.to_string_lossy()
+                            .to_ascii_lowercase()
+                            .contains(&query)
+                    })
             }) {
                 shown += 1;
                 egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.horizontal_top(|ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
                         widgets::severity_badge(ui, alert.severity);
                         ui.vertical(|ui| {
-                            ui.label(RichText::new(&alert.title).strong());
-                            ui.label(&alert.message);
+                            ui.add(
+                                egui::Label::new(RichText::new(&alert.title).strong()).wrap(),
+                            );
+                            ui.add(egui::Label::new(&alert.message).wrap());
                             if let Some(path) = &alert.evidence.path {
-                                ui.label(RichText::new(path.display().to_string()).monospace().small().color(MUTED));
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(path.display().to_string())
+                                            .monospace()
+                                            .color(MUTED),
+                                    )
+                                    .wrap(),
+                                );
                             }
-                            if alert.evidence.file_id.is_some() && ui.small_button("Show in Observe").clicked() {
+                            if alert.evidence.file_id.is_some()
+                                && ui.small_button("Show in Observe").clicked()
+                            {
                                 self.selected_file = alert.evidence.file_id.clone();
                                 self.selected_symbol = alert.evidence.symbol_id.clone();
                                 self.current_view = View::Observe;
@@ -79,7 +123,11 @@ impl ObservatoryApp {
                 ui.add_space(7.0);
             }
         if shown == 0 {
-            widgets::empty_state(ui, "No matching alerts", "The current review queue has no items matching this filter.");
+            widgets::empty_state(
+                ui,
+                "No matching alerts",
+                "The current review queue has no items matching this filter.",
+            );
         }
     }
 }

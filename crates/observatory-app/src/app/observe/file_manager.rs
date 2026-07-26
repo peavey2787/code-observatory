@@ -1,6 +1,6 @@
 use std::{
     fs::{self, OpenOptions},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -76,7 +76,9 @@ impl ObservatoryApp {
                     .create_new(true)
                     .write(true)
                     .open(&destination)
-                    .map_err(|error| format!("Could not create {}: {error}", destination.display()))?;
+                    .map_err(|error| {
+                        format!("Could not create {}: {error}", destination.display())
+                    })?;
             }
             CreateKind::Directory => fs::create_dir(&destination)
                 .map_err(|error| format!("Could not create {}: {error}", destination.display()))?,
@@ -138,7 +140,10 @@ impl ObservatoryApp {
         }
         fs::rename(&source, &destination).map_err(|error| {
             format!(
-                "Could not move {} to Observatory Trash: {error}. The original item was left untouched.",
+                concat!(
+                    "Could not move {} to Observatory Trash: {error}. ",
+                    "The original item was left untouched."
+                ),
                 relative.display()
             )
         })?;
@@ -195,11 +200,19 @@ impl ObservatoryApp {
         }
         acquire_write_lease(root)
             .map(Some)
-            .map_err(|error| format!("Another editor or agent currently holds the project write lease: {error}"))
+            .map_err(|error| {
+                format!(
+                    "Another editor or agent currently holds the project write lease: {error}"
+                )
+            })
     }
 }
 
-fn checked_source(root: &Path, relative: &Path, allow_root: bool) -> Result<PathBuf, String> {
+pub(super) fn checked_source(
+    root: &Path,
+    relative: &Path,
+    allow_root: bool,
+) -> Result<PathBuf, String> {
     validate_relative(relative, allow_root)?;
     let joined = root.join(relative);
     let metadata = fs::symlink_metadata(&joined)
@@ -258,8 +271,11 @@ fn validate_new_name(name: &str) -> Result<&str, String> {
         && !trimmed.starts_with(".code-observatory-write-");
     if !valid {
         return Err(
-            "Enter one file or folder name without slashes, parent traversal, or reserved Observatory names."
-                .to_owned(),
+            concat!(
+                "Enter one file or folder name without slashes, parent traversal, ",
+                "or reserved Observatory names."
+            )
+            .to_owned(),
         );
     }
     Ok(trimmed)

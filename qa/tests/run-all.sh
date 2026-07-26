@@ -23,6 +23,9 @@ qa/tests/startup-responsiveness.sh
 section 'Responsive GUI behavior'
 qa/tests/responsive-ui.sh
 
+section 'Reported compiler regressions'
+qa/tests/compile-regressions.sh
+
 section 'Observe workspace architecture'
 qa/tests/observe-workspace.sh
 

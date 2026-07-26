@@ -64,7 +64,10 @@ impl ObservatoryApp {
         widgets::page_title(
             ui,
             "Safe editor",
-            "Edits use a project write lease, optimistic hash check, external backup, and same-directory replacement.",
+            concat!(
+                "Edits use a project write lease, optimistic hash check, external backup, ",
+                "and same-directory replacement."
+            ),
         );
         let Some(target) = self.editor.target.clone() else {
             widgets::empty_state(
@@ -91,8 +94,11 @@ impl ObservatoryApp {
             if ui.button("Reload from disk").clicked() {
                 if self.editor.dirty {
                     self.editor.message = Some(
-                        "Reload refused while the buffer has unsaved changes. Use Discard and reload."
-                            .to_owned(),
+                        concat!(
+                            "Reload refused while the buffer has unsaved changes. ",
+                            "Use Discard and reload."
+                        )
+                        .to_owned(),
                     );
                 } else {
                     self.load_editor_target(target.clone(), path.clone());
@@ -121,23 +127,33 @@ impl ObservatoryApp {
         ui.add_space(8.0);
         ui.label(
             RichText::new(
-                "A save aborts rather than overwriting when another process changes the file after it was loaded.",
+                concat!(
+                    "A save aborts rather than overwriting when another process changes ",
+                    "the file after it was loaded."
+                ),
             )
             .color(MUTED),
         );
         ui.add_space(6.0);
-        let editor_size = egui::Vec2::new(
-            ui.available_width().max(1.0),
-            ui.available_height().max(1.0),
-        );
-        let response = ui.add_sized(
-            editor_size,
-            egui::TextEdit::multiline(&mut self.editor.buffer)
-                .font(egui::TextStyle::Monospace)
-                .code_editor()
-                .lock_focus(true)
-                .desired_width(f32::INFINITY),
-        );
+        let viewport_width = ui.available_width().max(1.0);
+        let viewport_height = ui.available_height().max(1.0);
+        let desired_rows = self.editor.buffer.lines().count().clamp(20, 20_000);
+        let response = egui::ScrollArea::both()
+            .id_salt("safe-editor-content-scroll")
+            .auto_shrink([false, false])
+            .max_height(viewport_height)
+            .show(ui, |ui| {
+                ui.set_min_width(viewport_width);
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.editor.buffer)
+                        .font(egui::TextStyle::Monospace)
+                        .code_editor()
+                        .lock_focus(true)
+                        .desired_rows(desired_rows)
+                        .desired_width(f32::INFINITY),
+                )
+            })
+            .inner;
         if response.changed() {
             self.editor.dirty = true;
             self.editor.message = None;

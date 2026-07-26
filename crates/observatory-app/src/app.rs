@@ -151,38 +151,26 @@ impl eframe::App for ObservatoryApp {
         self.status_bar(context);
         egui::CentralPanel::default().show(context, |ui| {
             if self.root.is_none() {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| self.landing(ui));
+                crate::widgets::scroll_page(ui, "landing-scroll", |ui| self.landing(ui));
                 return;
             }
             match self.current_view {
-                View::Overview => {
-                    egui::ScrollArea::vertical()
-                        .id_salt("overview-scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.overview_view(ui));
-                }
+                View::Overview => crate::widgets::scroll_page(ui, "overview-scroll", |ui| {
+                    self.overview_view(ui)
+                }),
                 View::Observe => self.observe_view(ui),
-                View::Impact => {
-                    egui::ScrollArea::vertical()
-                        .id_salt("impact-scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.impact_view(ui));
-                }
-                View::Review => {
-                    egui::ScrollArea::vertical()
-                        .id_salt("review-scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.review_view(ui));
-                }
+                View::Impact => crate::widgets::scroll_page(ui, "impact-scroll", |ui| {
+                    self.impact_view(ui)
+                }),
+                View::Review => crate::widgets::scroll_page(ui, "review-scroll", |ui| {
+                    self.review_view(ui)
+                }),
                 View::Diff => self.diff_view(ui),
-                View::Guardrails => {
-                    egui::ScrollArea::vertical()
-                        .id_salt("guardrails-scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.guardrails_view(ui));
-                }
+                View::Guardrails => crate::widgets::scroll_page(
+                    ui,
+                    "guardrails-scroll",
+                    |ui| self.guardrails_view(ui),
+                ),
                 View::Editor => self.editor_view(ui),
             }
         });

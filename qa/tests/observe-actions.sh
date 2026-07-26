@@ -10,11 +10,12 @@ ACTIONS='crates/observatory-app/src/app/observe/actions.rs'
 MANAGEMENT='crates/observatory-app/src/app/observe/management.rs'
 FILE_MANAGER='crates/observatory-app/src/app/observe/file_manager.rs'
 CLIPBOARD='crates/observatory-app/src/app/observe/clipboard.rs'
+SHELL_RUNNER='crates/observatory-app/src/app/observe/shell_runner.rs'
 CANVAS='crates/observatory-app/src/app/observe/canvas.rs'
 SETTINGS='crates/observatory-project-state/src/settings.rs'
 PATHS='crates/observatory-project-state/src/paths.rs'
 
-for module in actions management file_manager clipboard reference_actions; do
+for module in actions management file_manager clipboard reference_actions shell_runner; do
   [[ -f "crates/observatory-app/src/app/observe/$module.rs" ]]
 done
 [[ ! -e crates/observatory-app/src/app/observe/inspector.rs ]]
@@ -27,6 +28,11 @@ grep -Fq 'Copy file contents' "$ACTIONS"
 grep -Fq 'Copy all text files' "$ACTIONS"
 grep -Fq 'Copy folder listing' "$ACTIONS"
 grep -Fq 'Reveal in file manager' "$ACTIONS"
+grep -Fq 'mod shell_runner;' "$OBSERVE"
+grep -Fq 'Run shell script' "$ACTIONS"
+grep -Fq 'Only files ending in .sh' "$SHELL_RUNNER"
+grep -Fq 'x-terminal-emulator' "$SHELL_RUNNER"
+grep -Fq 'checked_source' "$SHELL_RUNNER"
 grep -Fq 'File management' "$MANAGEMENT"
 grep -Fq 'Move to Observatory Trash' "$MANAGEMENT"
 grep -Fq 'Undo last trash move' "$MANAGEMENT"

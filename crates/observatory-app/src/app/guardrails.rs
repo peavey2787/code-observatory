@@ -17,7 +17,10 @@ impl ObservatoryApp {
         widgets::page_title(
             ui,
             "Guardrails and locks",
-            "Keep common choices simple, while advanced policy remains available in one separate file.",
+            concat!(
+                "Keep common choices simple, while advanced policy remains available ",
+                "in one separate file."
+            ),
         );
         let Some(root) = self.root.clone() else {
             return;
@@ -51,52 +54,47 @@ impl ObservatoryApp {
         widgets::section_title(ui, "AI-agent access");
         ui.label(
             RichText::new(
-                "The gate coordinates agents that use the included wrapper or lease protocol. It is not an operating-system sandbox.",
+                concat!(
+                    "The gate coordinates agents that use the included wrapper or lease protocol. ",
+                    "It is not an operating-system sandbox."
+                ),
             )
             .color(MUTED),
         );
         ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            let observe_selected = self
-                .access
-                .as_ref()
-                .is_some_and(|state| state.mode == AgentAccessMode::ObserveOnly);
-            let cooperative_selected = self
-                .access
-                .as_ref()
-                .is_some_and(|state| state.mode == AgentAccessMode::Cooperative);
-            let locked_selected = self
-                .access
-                .as_ref()
-                .is_some_and(|state| state.mode == AgentAccessMode::Locked);
-            if access_card(
-                ui,
+        let current_mode = self
+            .access
+            .as_ref()
+            .map_or(AgentAccessMode::ObserveOnly, |state| state.mode);
+        let access_modes = [
+            (
+                AgentAccessMode::ObserveOnly,
                 "Observe only",
                 "Inspection is allowed. Agent writes are denied.",
                 ACCENT,
-                observe_selected,
-            ) {
-                self.set_agent_mode(AgentAccessMode::ObserveOnly);
-            }
-            if access_card(
-                ui,
+            ),
+            (
+                AgentAccessMode::Cooperative,
                 "Cooperative",
                 "Wrapped writers share a lease and integrations should use hash checks.",
                 GOOD,
-                cooperative_selected,
-            ) {
-                self.set_agent_mode(AgentAccessMode::Cooperative);
-            }
-            if access_card(
-                ui,
+            ),
+            (
+                AgentAccessMode::Locked,
                 "Locked",
                 "The observatory holds the lease; wrapped agents are refused.",
                 DANGER,
-                locked_selected,
-            ) {
-                self.set_agent_mode(AgentAccessMode::Locked);
+            ),
+        ];
+        let mut requested_mode = None;
+        widgets::responsive_grid(ui, 220.0, 3, &access_modes, |ui, item| {
+            if access_card(ui, item.1, item.2, item.3, current_mode == item.0) {
+                requested_mode = Some(item.0);
             }
         });
+        if let Some(mode) = requested_mode {
+            self.set_agent_mode(mode);
+        }
 
         ui.add_space(18.0);
         widgets::section_title(ui, "Basic limits");
@@ -176,22 +174,28 @@ impl ObservatoryApp {
                     widgets::severity_badge(ui, rule.severity);
                     ui.vertical(|ui| {
                         ui.label(RichText::new(&rule.name).strong());
-                        ui.label(
-                            RichText::new(format!(
-                                "{:?} · roots: {}",
-                                rule.kind,
-                                rule.roots.join(", ")
-                            ))
-                            .color(MUTED),
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!(
+                                    "{:?} · roots: {}",
+                                    rule.kind,
+                                    rule.roots.join(", ")
+                                ))
+                                .color(MUTED),
+                            )
+                            .wrap(),
                         );
-                        ui.label(
-                            RichText::new(format!(
-                                "deny additions: {} · deny removals: {} · lock edges: {}",
-                                rule.deny_new_paths,
-                                rule.deny_removed_paths,
-                                rule.lock_dependency_edges
-                            ))
-                            .color(MUTED),
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!(
+                                    "deny additions: {} · deny removals: {} · lock edges: {}",
+                                    rule.deny_new_paths,
+                                    rule.deny_removed_paths,
+                                    rule.lock_dependency_edges
+                                ))
+                                .color(MUTED),
+                            )
+                            .wrap(),
                         );
                     });
                 });
@@ -311,11 +315,18 @@ fn setting_row(
         .corner_radius(7)
         .inner_margin(egui::Margin::symmetric(12, 9))
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(label).strong());
+            ui.set_width(ui.available_width());
+            if ui.available_width() < 520.0 {
+                ui.add(egui::Label::new(RichText::new(label).strong()).wrap());
                 changed = control(ui);
-                ui.label(RichText::new(detail).color(MUTED));
-            });
+                ui.add(egui::Label::new(RichText::new(detail).color(MUTED)).wrap());
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(egui::Label::new(RichText::new(label).strong()).wrap());
+                    changed = control(ui);
+                    ui.add(egui::Label::new(RichText::new(detail).color(MUTED)).wrap());
+                });
+            }
         });
     ui.add_space(5.0);
     changed
@@ -366,10 +377,12 @@ fn access_card(
         .corner_radius(8)
         .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
-            ui.set_min_width(190.0);
-            ui.set_max_width(270.0);
-            ui.label(RichText::new(title).strong().color(color));
-            ui.label(RichText::new(detail).color(MUTED));
+            ui.set_width(ui.available_width());
+            ui.set_min_height(92.0);
+            ui.add(
+                egui::Label::new(RichText::new(title).strong().color(color)).wrap(),
+            );
+            ui.add(egui::Label::new(RichText::new(detail).color(MUTED)).wrap());
         })
         .response
         .interact(egui::Sense::click())

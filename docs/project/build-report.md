@@ -17,8 +17,8 @@ This repository contains a functional application baseline rather than screensho
 - a pre-analysis and final fail-closed boundary prevents mixed records from ever being published as a snapshot;
 - safe-write scratch files use a reserved namespace excluded from crawling, Git, watcher events, and impact;
 - automatic review is configurable in Guardrails; Live remains visible during scans, the spinner is adjacent to it, and Review now appears only in manual mode;
-- ordinary pages scroll vertically, narrow Observe layouts stack the canvas and Selection actions panel, and navigation can be collapsed or resized;
-- file and folder selections expose editor navigation, asynchronous clipboard exports, reveal/path actions, create/rename/cut/paste operations, external trash, and immediate undo without overwriting existing paths;
+- ordinary pages use width-constrained vertical scrolling, dashboard and access cards stack into responsive grids, the editor and diff provide two-axis scrolling, narrow Observe layouts stack the canvas and Selection actions panel, and navigation can be collapsed or resized;
+- file and folder selections expose editor navigation, asynchronous clipboard exports, reveal/path actions, create/rename/cut/paste operations, external trash, immediate undo without overwriting existing paths, and visible-terminal execution for validated in-project `.sh` files;
 - repository policy now rejects Rust files above 500 lines and directories with more than 20 direct files, forcing SRP-oriented refactoring instead of accepting oversized modules.
 
 ## Validation performed in the packaging environment
@@ -32,7 +32,7 @@ This repository contains a functional application baseline rather than screensho
 - a lexical delimiter scan covered every Rust source and fuzz file;
 - project-isolation checks verified external state, reserved scratch-path exclusion, and fail-closed boundary enforcement;
 - the Observe architecture gate verified all three projections, breadcrumbs, semantic colors, vertical graph layering, modular UI separation, correction persistence, correction-before-impact ordering, and shared isolation coverage;
-- the responsive-GUI harness verified scrolling, reduced minimum viewport size, manual/automatic review controls, and non-disabled Review now behavior;
+- the responsive-GUI harness verified width-constrained page scrolling, editor content scrolling, responsive metric/composition/access grids, reduced minimum viewport size, manual/automatic review controls, and non-disabled Review now behavior;
 - the Git repository was initialized, committed, and checked with `git fsck`;
 - ZIP integrity was tested after packaging.
 
@@ -55,3 +55,8 @@ Canonical project identity uses SHA-256-derived state keys plus stored root veri
 ## Startup freeze correction
 
 The native folder browser is isolated from the egui event loop. Linux portal or dialog backend failures can no longer leave the application as a black, unresponsive window: the landing page remains rendered, the window remains closable, and the picker result is polled through a channel. The workspace also denies compiler warnings, and all previously reported implicit `f32` fallback and dead-code warnings were removed.
+
+
+## Current compiler-report correction
+
+The reported Linux compiler errors were corrected directly: `std::path::Component` is imported where filename validation uses it, and background clipboard polling is visible at the application-module level where the update loop invokes it. Dedicated regression checks protect both call sites. The editor is now inside a content-sized two-axis scroll area, and fixed minimum widths were removed from overview composition, summary metrics, impact metrics, and agent-access cards so narrow windows stack rather than clip. Selected `.sh` files expose a Run shell script action that validates the canonical in-project path and launches Bash in a visible terminal without requiring the executable bit.

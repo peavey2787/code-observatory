@@ -45,7 +45,9 @@ impl ObservatoryApp {
             .show(ui, |ui| match selection {
                 ObserveSelection::Directory(path) => self.directory_actions(ui, snapshot, &path),
                 ObserveSelection::File(file_id) => self.file_actions(ui, snapshot, &file_id),
-                ObserveSelection::Symbol(symbol_id) => self.symbol_actions(ui, snapshot, &symbol_id),
+                ObserveSelection::Symbol(symbol_id) => {
+                    self.symbol_actions(ui, snapshot, &symbol_id);
+                }
                 ObserveSelection::Reference(edge_id)
                 | ObserveSelection::UnresolvedReference(edge_id) => {
                     self.reference_actions(ui, snapshot, &edge_id);
@@ -53,7 +55,7 @@ impl ObservatoryApp {
             });
     }
 
-    pub(super) fn poll_observe_clipboard(&mut self, context: &egui::Context) {
+    pub(crate) fn poll_observe_clipboard(&mut self, context: &egui::Context) {
         let Some(result) = self.observe.clipboard_job.poll() else {
             return;
         };
@@ -73,7 +75,10 @@ impl ObservatoryApp {
         ui.add(
             egui::Label::new(
                 RichText::new(
-                    "Files and folders expose navigation, clipboard, and guarded file-management actions. Inferred links expose confidence corrections.",
+                    concat!(
+                        "Files and folders expose navigation, clipboard, and guarded ",
+                        "file-management actions. Inferred links expose confidence corrections."
+                    ),
                 )
                 .small()
                 .color(MUTED),
@@ -187,6 +192,16 @@ impl ObservatoryApp {
         ui.horizontal_wrapped(|ui| {
             if ui.button("Open in editor").clicked() {
                 self.open_in_editor(&file.relative_path);
+            }
+            if file
+                .relative_path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("sh"))
+                && ui.button("Run shell script").clicked()
+            {
+                let result = self.run_shell_script(&file.relative_path);
+                self.record_action_result(result, "Shell script opened in a terminal.");
             }
             if ui.button("Copy file contents").clicked() {
                 self.start_clipboard_export(ClipboardRequest::FileText(file.relative_path.clone()));

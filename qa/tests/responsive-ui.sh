@@ -7,6 +7,10 @@ cd "$ROOT_DIR"
 APP='crates/observatory-app/src/app.rs'
 CHROME='crates/observatory-app/src/app/chrome.rs'
 GUARDRAILS='crates/observatory-app/src/app/guardrails.rs'
+OVERVIEW='crates/observatory-app/src/app/overview.rs'
+IMPACT='crates/observatory-app/src/app/impact.rs'
+EDITOR='crates/observatory-app/src/app/editor.rs'
+WIDGETS='crates/observatory-app/src/widgets.rs'
 OBSERVE='crates/observatory-app/src/app/observe/mod.rs'
 SETTINGS='crates/observatory-project-state/src/settings.rs'
 ENGINE='crates/observatory-engine/src/lib.rs'
@@ -32,6 +36,19 @@ grep -Fq 'observe-responsive-scroll' "$OBSERVE"
 grep -Fq 'Customize colors' "$OBSERVE"
 grep -Fq 'breadcrumbs::show' "$OBSERVE"
 grep -Fq 'ObserveColors' "$SETTINGS"
+
+grep -Fq 'pub fn scroll_page' "$WIDGETS"
+grep -Fq 'pub fn responsive_grid' "$WIDGETS"
+grep -Fq 'safe-editor-content-scroll' "$EDITOR"
+grep -Fq 'ScrollArea::both()' "$EDITOR"
+grep -Fq '.desired_rows(desired_rows)' "$EDITOR"
+grep -Fq 'responsive_grid(ui, 180.0, 4, &summary_cards' "$OVERVIEW"
+grep -Fq 'responsive_grid(ui, 180.0, 4, &composition' "$OVERVIEW"
+grep -Fq 'responsive_grid(ui, 180.0, 4, &impact_cards' "$IMPACT"
+grep -Fq 'responsive_grid(ui, 220.0, 3, &access_modes' "$GUARDRAILS"
+! grep -Fq 'ui.set_min_width(155.0)' "$WIDGETS"
+! grep -Fq 'ui.set_min_width(150.0)' "$OVERVIEW"
+! grep -Fq 'ui.set_min_width(190.0)' "$GUARDRAILS"
 
 python3 - <<'PY'
 from pathlib import Path

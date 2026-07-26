@@ -20,39 +20,29 @@ impl ObservatoryApp {
             return;
         };
 
-        ui.horizontal_wrapped(|ui| {
-            widgets::metric_card(
-                ui,
-                "Code",
-                format_number(snapshot.metrics.code_lines),
-                "logical source lines",
-            );
-            widgets::metric_card(
-                ui,
+        let summary_cards = [
+            ("Code", format_number(snapshot.metrics.code_lines), "logical source lines"),
+            (
                 "Symbols",
                 format_number(snapshot.metrics.symbol_count),
                 "definitions indexed",
-            );
-            widgets::metric_card(
-                ui,
+            ),
+            (
                 "Complexity",
                 format!("{:.1}", snapshot.metrics.average_complexity),
                 "average per function",
-            );
-            widgets::metric_card(
-                ui,
+            ),
+            (
                 "Readability",
                 format!("{:.0}", snapshot.metrics.average_readability),
                 "heuristic score / 100",
-            );
-            widgets::metric_card(
-                ui,
+            ),
+            (
                 "Duplication",
                 format!("{:.1}%", snapshot.metrics.duplication_percent),
                 "intra/cross-file shingles",
-            );
-            widgets::metric_card(
-                ui,
+            ),
+            (
                 "Coverage",
                 snapshot
                     .coverage
@@ -63,7 +53,10 @@ impl ObservatoryApp {
                 } else {
                     "no LCOV report found"
                 },
-            );
+            ),
+        ];
+        widgets::responsive_grid(ui, 180.0, 4, &summary_cards, |ui, card| {
+            widgets::metric_card(ui, card.0, &card.1, card.2);
         });
 
         if snapshot.trends.len() >= 2 {
@@ -115,31 +108,24 @@ impl ObservatoryApp {
 
         ui.add_space(18.0);
         widgets::section_title(ui, "Repository composition");
-        ui.horizontal_wrapped(|ui| {
-            composition_card(ui, "Files", snapshot.metrics.file_count);
-            composition_card(ui, "Parsed source", snapshot.metrics.parsed_file_count);
-            composition_card(ui, "Public APIs", snapshot.metrics.public_symbol_count);
-            composition_card(ui, "Tests", snapshot.metrics.test_count);
-            composition_card(
-                ui,
+        let composition = [
+            ("Files", snapshot.metrics.file_count),
+            ("Parsed source", snapshot.metrics.parsed_file_count),
+            ("Public APIs", snapshot.metrics.public_symbol_count),
+            ("Tests", snapshot.metrics.test_count),
+            (
                 "Average file",
                 snapshot.metrics.average_file_lines.round() as usize,
-            );
-            composition_card(
-                ui,
+            ),
+            (
                 "Average function",
                 snapshot.metrics.average_function_lines.round() as usize,
-            );
-            composition_card(
-                ui,
-                "Maximum complexity",
-                snapshot.metrics.maximum_complexity,
-            );
-            composition_card(
-                ui,
-                "Temporal couplings",
-                snapshot.temporal_coupling.len(),
-            );
+            ),
+            ("Maximum complexity", snapshot.metrics.maximum_complexity),
+            ("Temporal couplings", snapshot.temporal_coupling.len()),
+        ];
+        widgets::responsive_grid(ui, 180.0, 4, &composition, |ui, item| {
+            composition_card(ui, item.0, item.1);
         });
     }
 }
@@ -272,8 +258,9 @@ fn composition_card(ui: &mut egui::Ui, label: &str, value: usize) {
         .corner_radius(8)
         .inner_margin(egui::Margin::symmetric(14, 11))
         .show(ui, |ui| {
-            ui.set_min_width(150.0);
-            ui.label(RichText::new(label).color(MUTED));
+            ui.set_width(ui.available_width());
+            ui.set_min_height(72.0);
+            ui.add(egui::Label::new(RichText::new(label).color(MUTED)).wrap());
             ui.label(RichText::new(format_number(value)).size(21.0).strong());
         });
 }

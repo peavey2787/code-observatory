@@ -8,6 +8,7 @@ mod management;
 mod model;
 mod palette;
 mod reference_actions;
+mod shell_runner;
 mod symbols;
 mod topology;
 
@@ -25,7 +26,10 @@ impl ObservatoryApp {
         widgets::page_title(
             ui,
             "Observe",
-            "Start with the architecture, then drill into symbols and dependency links without losing project context.",
+            concat!(
+                "Start with the architecture, then drill into symbols and dependency links ",
+                "without losing project context."
+            ),
         );
         let Some(snapshot) = self.snapshot.clone() else {
             ui.spinner();
