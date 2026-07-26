@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 anyhow.workspace = true
 observatory-domain = { path = "../observatory-domain" }
+observatory-project-state = { path = "../observatory-project-state" }
 serde.workspace = true
 toml.workspace = true
 

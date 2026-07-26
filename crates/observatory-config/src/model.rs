@@ -218,7 +218,6 @@ impl Default for AdvancedConfig {
                 "**/target/**".to_owned(),
                 "**/node_modules/**".to_owned(),
                 "**/vendor/**".to_owned(),
-                "**/.observatory/**".to_owned(),
             ],
             max_file_bytes: 2 * 1024 * 1024,
             periodic_rescan_seconds: 30,

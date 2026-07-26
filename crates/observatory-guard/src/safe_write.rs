@@ -7,6 +7,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use chrono::Utc;
+use observatory_project_state::ensure_project_state;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -26,6 +27,12 @@ pub struct SafeWriteReceipt {
     pub new_hash: String,
     pub backup: Option<PathBuf>,
     pub written_at: chrono::DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum WriteScope {
+    Project,
+    ObservatoryState,
 }
 
 pub fn hash_file(path: &Path) -> Result<String> {
@@ -52,19 +59,82 @@ pub fn safe_write_with_lease(
     backup_generations: usize,
     lease: &ProjectWriteLease,
 ) -> Result<SafeWriteReceipt> {
+    safe_write_scoped(
+        root,
+        path,
+        expected_hash,
+        content,
+        backup_generations,
+        lease,
+        WriteScope::Project,
+    )
+}
+
+pub fn safe_write_observatory_state(
+    root: &Path,
+    path: &Path,
+    expected_hash: &str,
+    content: &[u8],
+    backup_generations: usize,
+) -> Result<SafeWriteReceipt> {
+    let lease = acquire_write_lease(root)?;
+    safe_write_observatory_state_with_lease(
+        root,
+        path,
+        expected_hash,
+        content,
+        backup_generations,
+        &lease,
+    )
+}
+
+pub fn safe_write_observatory_state_with_lease(
+    root: &Path,
+    path: &Path,
+    expected_hash: &str,
+    content: &[u8],
+    backup_generations: usize,
+    lease: &ProjectWriteLease,
+) -> Result<SafeWriteReceipt> {
+    safe_write_scoped(
+        root,
+        path,
+        expected_hash,
+        content,
+        backup_generations,
+        lease,
+        WriteScope::ObservatoryState,
+    )
+}
+
+fn safe_write_scoped(
+    root: &Path,
+    path: &Path,
+    expected_hash: &str,
+    content: &[u8],
+    backup_generations: usize,
+    lease: &ProjectWriteLease,
+    scope: WriteScope,
+) -> Result<SafeWriteReceipt> {
     let canonical_root = root.canonicalize().context("canonicalize project root")?;
-    let expected_lease = canonical_root.join(".observatory/control/project-write.lock");
-    let actual_lease = lease.path().canonicalize().context("canonicalize project write lease")?;
-    let expected_lease = expected_lease
+    let state = ensure_project_state(&canonical_root)?;
+    let expected_lease = state
+        .write_lock
         .canonicalize()
         .context("canonicalize expected project write lease")?;
+    let actual_lease = lease.path().canonicalize().context("canonicalize project write lease")?;
     if actual_lease != expected_lease {
         bail!("project write lease belongs to a different project");
     }
+
+    let permitted_root = match scope {
+        WriteScope::Project => canonical_root,
+        WriteScope::ObservatoryState => state.directory.canonicalize()?,
+    };
     let parent = path.parent().context("target path has no parent")?;
     let canonical_parent = parent.canonicalize().context("canonicalize target parent")?;
-    if !canonical_parent.starts_with(&canonical_root) {
-        bail!("refusing to write outside project root: {}", path.display());
+    if !canonical_parent.starts_with(&permitted_root) {
+        bail!("refusing to write outside the permitted boundary: {}", path.display());
     }
     if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
         bail!("refusing to replace a symbolic link: {}", path.display());
@@ -81,10 +151,17 @@ pub fn safe_write_with_lease(
         .into());
     }
 
-    let relative = path.strip_prefix(&canonical_root).unwrap_or(path);
-    let backup = create_backup(&canonical_root, relative, path)?;
+    let relative = path.strip_prefix(&permitted_root).unwrap_or(path);
+    let scope_name = match scope {
+        WriteScope::Project => "project",
+        WriteScope::ObservatoryState => "settings",
+    };
+    let backup = create_backup(&state.backups, scope_name, relative, path)?;
     let file_name = path.file_name().and_then(|value| value.to_str()).unwrap_or("file");
-    let temporary = canonical_parent.join(format!(".{file_name}.observatory-{}.tmp", uuid::Uuid::new_v4()));
+    let temporary = canonical_parent.join(format!(
+        ".code-observatory-write-{}-{file_name}.tmp",
+        uuid::Uuid::new_v4()
+    ));
     let mut temp_file = OpenOptions::new().create_new(true).write(true).open(&temporary)?;
     temp_file.set_permissions(original_permissions)?;
     temp_file.write_all(content)?;
@@ -103,7 +180,7 @@ pub fn safe_write_with_lease(
 
     replace_file(&temporary, path)?;
     sync_directory(&canonical_parent)?;
-    prune_backups(&canonical_root, backup_generations)?;
+    prune_backups(&state.backups, backup_generations)?;
 
     Ok(SafeWriteReceipt {
         path: relative.to_path_buf(),
@@ -114,7 +191,12 @@ pub fn safe_write_with_lease(
     })
 }
 
-fn create_backup(root: &Path, relative: &Path, source: &Path) -> Result<Option<PathBuf>> {
+fn create_backup(
+    backup_root: &Path,
+    scope: &str,
+    relative: &Path,
+    source: &Path,
+) -> Result<Option<PathBuf>> {
     if !source.exists() {
         return Ok(None);
     }
@@ -123,12 +205,12 @@ fn create_backup(root: &Path, relative: &Path, source: &Path) -> Result<Option<P
         Utc::now().format("%Y%m%dT%H%M%S%.3fZ"),
         uuid::Uuid::new_v4()
     );
-    let backup = root.join(".observatory/backups").join(stamp).join(relative);
+    let backup = backup_root.join(stamp).join(scope).join(relative);
     if let Some(parent) = backup.parent() {
         fs::create_dir_all(parent)?;
     }
     fs::copy(source, &backup).with_context(|| format!("backup {}", source.display()))?;
-    Ok(Some(backup.strip_prefix(root).unwrap_or(&backup).to_path_buf()))
+    Ok(Some(backup))
 }
 
 #[cfg(unix)]
@@ -156,16 +238,18 @@ fn sync_directory(path: &Path) -> Result<()> {
     File::open(path)?.sync_all().context("sync containing directory")
 }
 
-fn prune_backups(root: &Path, keep: usize) -> Result<()> {
-    let directory = root.join(".observatory/backups");
-    let Ok(entries) = fs::read_dir(&directory) else {
+fn prune_backups(directory: &Path, keep: usize) -> Result<()> {
+    let Ok(entries) = fs::read_dir(directory) else {
         return Ok(());
     };
     let mut generations = entries
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .map(|entry| {
-            let modified = entry.metadata().and_then(|metadata| metadata.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+            let modified = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
             (modified, entry.path())
         })
         .collect::<Vec<_>>();
@@ -182,9 +266,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn detects_optimistic_concurrency_conflict() {
+    fn detects_optimistic_concurrency_conflict_without_project_metadata() {
         let temp = tempfile::tempdir().expect("temp directory");
-        fs::create_dir_all(temp.path().join(".observatory/control")).expect("control directory");
         let path = temp.path().join("sample.rs");
         fs::write(&path, "one").expect("initial file");
         let hash = hash_file(&path).expect("hash");
@@ -192,6 +275,7 @@ mod tests {
         let error = safe_write(temp.path(), &path, &hash, b"three", 5).expect_err("must conflict");
         assert!(error.to_string().contains("file changed"));
         assert_eq!(fs::read_to_string(path).expect("file remains"), "two");
+        assert!(!temp.path().join(".observatory").exists());
     }
 
     #[cfg(unix)]
@@ -200,7 +284,6 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         let temp = tempfile::tempdir().expect("temp directory");
-        fs::create_dir_all(temp.path().join(".observatory/control")).expect("control directory");
         let path = temp.path().join("script.sh");
         fs::write(&path, "one").expect("initial file");
         fs::set_permissions(&path, fs::Permissions::from_mode(0o750)).expect("set mode");

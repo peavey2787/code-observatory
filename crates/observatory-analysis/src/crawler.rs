@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     time::Instant,
@@ -11,6 +12,7 @@ use ignore::WalkBuilder;
 use observatory_config::ObservatoryConfig;
 use observatory_domain::{
     AgentAccessMode, AffectedSurface, FileRecord, GitSummary, ProjectSnapshot, SymbolRecord,
+    is_inspectable_project_path,
 };
 use observatory_languages::{ParsedFile, RawCall, RawImport, detect_language, parse_source};
 use rayon::prelude::*;
@@ -95,7 +97,10 @@ fn discover_files(root: &Path, config: &ObservatoryConfig) -> Result<Vec<PathBuf
         }
         let path = entry.into_path();
         let relative = path.strip_prefix(root).unwrap_or(&path);
-        if excludes.is_match(relative) || !includes.is_match(relative) {
+        if !is_inspectable_project_path(relative)
+            || excludes.is_match(relative)
+            || !includes.is_match(relative)
+        {
             continue;
         }
         paths.push(path);
@@ -132,27 +137,35 @@ fn index_file(root: &Path, path: &Path, config: &ObservatoryConfig) -> Result<Op
     };
     let line_stats = metrics::line_stats(&source, language);
     let file_id = stable_id(&relative_path.to_string_lossy());
+    let mut symbol_occurrences = HashMap::<(u8, String), usize>::new();
     let symbols = parsed
         .symbols
         .iter()
-        .map(|raw| SymbolRecord {
-            id: stable_id(&format!(
+        .map(|raw| {
+            let occurrence = symbol_occurrences
+                .entry((raw.kind as u8, raw.name.clone()))
+                .or_default();
+            let id = stable_id(&format!(
                 "{}:{}:{}:{}",
                 relative_path.display(),
                 raw.name,
-                raw.range.start_line,
-                raw.kind as u8
-            )),
-            file_id: file_id.clone(),
-            name: raw.name.clone(),
-            qualified_name: format!("{}::{}", relative_path.display(), raw.name),
-            kind: raw.kind,
-            visibility: raw.visibility,
-            range: raw.range,
-            signature: raw.signature.clone(),
-            line_count: raw.range.end_line.saturating_sub(raw.range.start_line) + 1,
-            complexity: raw.complexity,
-            is_test: raw.is_test || is_test_path(&relative_path),
+                raw.kind as u8,
+                *occurrence,
+            ));
+            *occurrence += 1;
+            SymbolRecord {
+                id,
+                file_id: file_id.clone(),
+                name: raw.name.clone(),
+                qualified_name: format!("{}::{}", relative_path.display(), raw.name),
+                kind: raw.kind,
+                visibility: raw.visibility,
+                range: raw.range,
+                signature: raw.signature.clone(),
+                line_count: raw.range.end_line.saturating_sub(raw.range.start_line) + 1,
+                complexity: raw.complexity,
+                is_test: raw.is_test || is_test_path(&relative_path),
+            }
         })
         .collect::<Vec<_>>();
     let maximum_function_complexity = symbols.iter().map(|symbol| symbol.complexity).max().unwrap_or(0);

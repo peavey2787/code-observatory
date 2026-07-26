@@ -13,6 +13,7 @@ fs2.workspace = true
 globset.workspace = true
 observatory-config = { path = "../observatory-config" }
 observatory-domain = { path = "../observatory-domain" }
+observatory-project-state = { path = "../observatory-project-state" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

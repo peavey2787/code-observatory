@@ -27,6 +27,7 @@ pub(crate) fn resolve(
 
     let mut edges = Vec::new();
     for file in files {
+        let mut edge_occurrences = HashMap::<(Option<String>, u8, String), usize>::new();
         let imported_stems = file
             .imports
             .iter()
@@ -36,9 +37,18 @@ pub(crate) fn resolve(
             let target_file = import_candidates(&import.path)
                 .into_iter()
                 .find_map(|candidate| file_by_stem.get(&candidate).cloned());
+            let source_symbol = enclosing_symbol(&file.symbols, import.line);
+            let id = next_edge_id(
+                &mut edge_occurrences,
+                &file.file.id,
+                source_symbol.as_deref(),
+                ReferenceKind::Import,
+                &import.path,
+            );
             edges.push(ReferenceEdge {
+                id,
                 source_file: file.file.id.clone(),
-                source_symbol: enclosing_symbol(&file.symbols, import.line),
+                source_symbol,
                 target_file,
                 target_symbol: None,
                 referenced_name: import.path.clone(),
@@ -59,9 +69,18 @@ pub(crate) fn resolve(
             } else {
                 (None, None, Confidence::Low)
             };
+            let source_symbol = enclosing_symbol(&file.symbols, call.line);
+            let id = next_edge_id(
+                &mut edge_occurrences,
+                &file.file.id,
+                source_symbol.as_deref(),
+                ReferenceKind::Call,
+                &call.name,
+            );
             edges.push(ReferenceEdge {
+                id,
                 source_file: file.file.id.clone(),
-                source_symbol: enclosing_symbol(&file.symbols, call.line),
+                source_symbol,
                 target_file,
                 target_symbol,
                 referenced_name: call.name.clone(),
@@ -120,11 +139,25 @@ fn import_candidates(path: &str) -> Vec<String> {
 }
 
 
+fn next_edge_id(
+    occurrences: &mut HashMap<(Option<String>, u8, String), usize>,
+    source_file: &str,
+    source_symbol: Option<&str>,
+    kind: ReferenceKind,
+    name: &str,
+) -> String {
+    let key = (source_symbol.map(str::to_owned), kind as u8, name.to_owned());
+    let occurrence = occurrences.entry(key).or_default();
+    let value = format!(
+        "{source_file}:{}:{}:{name}:{}",
+        source_symbol.unwrap_or("<file>"),
+        kind as u8,
+        *occurrence,
+    );
+    *occurrence += 1;
+    blake3::hash(value.as_bytes()).to_hex().to_string()[..20].to_owned()
+}
+
 const fn confidence_score(confidence: Confidence) -> f32 {
-    match confidence {
-        Confidence::Low => 0.25,
-        Confidence::Medium => 0.65,
-        Confidence::High => 0.85,
-        Confidence::Exact => 1.0,
-    }
+    confidence.score()
 }

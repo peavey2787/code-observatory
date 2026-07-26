@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT_DIR"
+
+[[ ! -e crates/observatory-app/src/app/explorer.rs ]]
+! grep -RqsE 'View::Explorer|mod explorer|Code Map|code map' \
+  crates/observatory-app/src README.md docs/spec
+
+grep -Fq 'Self::Observe' crates/observatory-app/src/app.rs
+for module in topology symbols dependencies canvas inspector model; do
+  [[ -f "crates/observatory-app/src/app/observe/$module.rs" ]]
+done
+
+grep -Fq 'ObserveViewKind::Topology' crates/observatory-app/src/app/observe/mod.rs
+grep -Fq 'ObserveViewKind::Symbols' crates/observatory-app/src/app/observe/mod.rs
+grep -Fq 'ObserveViewKind::Dependencies' crates/observatory-app/src/app/observe/mod.rs
+grep -Fq 'id: Some(edge.id.clone())' crates/observatory-app/src/app/observe/symbols.rs
+grep -Fq 'id: Some(edge.id.clone())' crates/observatory-app/src/app/observe/dependencies.rs
+
+grep -Fq 'reference_corrections' crates/observatory-project-state/src/settings.rs
+grep -Fq 'snapshot was not published' crates/observatory-engine/src/boundary.rs
+grep -Fq 'belongs_to_open_project' crates/observatory-app/src/app/project.rs
+grep -Fq '.code-observatory-write-' crates/observatory-guard/src/safe_write.rs
+grep -Fq 'starts_with(".code-observatory-")' crates/observatory-domain/src/project_path.rs
+! grep -Fq 'import.line, ReferenceKind' crates/observatory-analysis/src/resolver.rs
+! grep -Fq 'call.line, ReferenceKind' crates/observatory-analysis/src/resolver.rs
+python3 - <<'PY'
+from pathlib import Path
+engine = Path('crates/observatory-engine/src/lib.rs').read_text(encoding='utf-8')
+build = engine[engine.index('fn build_snapshot'): ]
+pre_boundary = build.index('boundary::enforce')
+corrections = build.index('corrections::apply')
+impact = build.index('snapshot.affected = calculate_impact')
+final_boundary = build.rindex('boundary::enforce')
+if not pre_boundary < corrections < impact < final_boundary:
+    raise SystemExit(
+        'input isolation must precede corrections; corrections must precede impact; '
+        'final isolation must follow impact'
+    )
+
+required = {
+    'crates/observatory-analysis/src/crawler.rs': 'is_inspectable_project_path',
+    'crates/observatory-git/src/status.rs': 'is_inspectable_project_path',
+    'crates/observatory-git/src/history.rs': 'is_inspectable_project_path',
+    'crates/observatory-engine/src/boundary.rs': 'is_inspectable_project_path',
+}
+for filename, marker in required.items():
+    if marker not in Path(filename).read_text(encoding='utf-8'):
+        raise SystemExit(f'{filename} bypasses the shared project boundary')
+PY
+
+printf 'Observe workspace architecture passed.\n'

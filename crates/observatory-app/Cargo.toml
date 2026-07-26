@@ -15,6 +15,7 @@ observatory-config = { path = "../observatory-config" }
 observatory-domain = { path = "../observatory-domain" }
 observatory-engine = { path = "../observatory-engine" }
 observatory-guard = { path = "../observatory-guard" }
+observatory-project-state = { path = "../observatory-project-state" }
 rfd.workspace = true
 
 [lints]

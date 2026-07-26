@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
 
 use anyhow::Result;
-use observatory_domain::TemporalCoupling;
+use observatory_domain::{TemporalCoupling, is_inspectable_project_path};
 
 use crate::command::git;
 
@@ -69,7 +69,10 @@ fn parse_commits(text: &str) -> Vec<HashSet<PathBuf>> {
                 commits.push(std::mem::take(&mut current));
             }
         } else if !line.trim().is_empty() {
-            current.insert(PathBuf::from(line.trim()));
+            let path = PathBuf::from(line.trim());
+            if is_inspectable_project_path(&path) {
+                current.insert(path);
+            }
         }
     }
     if !current.is_empty() {

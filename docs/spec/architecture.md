@@ -4,14 +4,15 @@
 
 | Crate | Responsibility |
 |---|---|
-| `observatory-domain` | Stable data contracts shared by analysis, engine, CLI, and GUI |
-| `observatory-config` | Basic/advanced policy loading and project-state initialization |
+| `observatory-domain` | Stable data contracts shared by analysis, engine, examples, and GUI |
+| `observatory-project-state` | Canonical project identity, external state paths, Observe preferences, and user reference corrections |
+| `observatory-config` | Basic and advanced policy loading from external per-project state |
 | `observatory-languages` | Tree-sitter grammar registry and declarative query packs |
-| `observatory-analysis` | Crawling, metrics, duplication, coverage, references, guardrails, impact |
+| `observatory-analysis` | Crawling, metrics, duplication, coverage, references, guardrails, and impact |
 | `observatory-git` | Git status, diff, recent history, and temporal coupling |
-| `observatory-guard` | Agent access state, advisory lease, safe writes, structure baselines |
-| `observatory-engine` | Background watcher, debounce, periodic reconciliation, snapshot assembly |
-| `code-observatory-app` | Native GUI and explicit user actions |
+| `observatory-guard` | Agent access state, advisory lease, safe writes, external backups, and structure baselines |
+| `observatory-engine` | Background watcher, correction application, debounce, reconciliation, and snapshot assembly |
+| `code-observatory-app` | Native GUI, interactive Observe canvas, inspector, and explicit user actions |
 
 ## Dependency direction
 
@@ -19,39 +20,61 @@
 app ───────► engine ───────► analysis ───────► languages
  │             │                │
  │             ├──────────────► git
- │             └──────────────► guard
- └──────────► config/domain/guard
+ │             ├──────────────► guard
+ │             └──────────────► project-state
+ ├──────────► config/guard
+ └──────────► project-state/domain
 
-all components ─────────────► domain
+config/guard/engine ───────► project-state
+every operational crate ──► domain
 ```
 
-The domain crate has no dependencies on operational crates. Language query packs know syntax node names, while graph and metric logic remain language-neutral.
+The domain crate has no dependencies on operational crates. Project state depends only on domain contracts and filesystem primitives. Language query packs know syntax node names, while graph and metric logic remain language-neutral.
+
+## Project isolation
+
+The canonical project root is hashed into an external state directory:
+
+```text
+${XDG_STATE_HOME:-$HOME/.local/state}/code-observatory/projects/<project-id>/
+```
+
+This directory contains policies, Observe settings and corrections, access state, the project lease, backups, structure baselines, validation captures, and metric history. A shared project-boundary predicate rejects absolute paths, parent traversal, and `.observatory` paths across crawling, Git status, diff parsing, and temporal history. The engine performs fail-closed checks both before derived analysis and after impact calculation, the GUI rejects snapshots whose canonical root differs from the currently open project, and state-home paths inside the inspected project are refused. Atomic source-write scratch files use a reserved path namespace rejected by the same boundary. Observatory state therefore cannot appear as inspected source, a changed file, or impact evidence.
 
 ## Snapshot lifecycle
 
-1. `notify` reports a filesystem change.
+1. `notify` reports a filesystem change inside the inspected root.
 2. The engine waits for the configured debounce interval and drains duplicate events.
 3. The crawler performs transient reads and builds file/symbol records in parallel.
 4. Duplication and coverage are applied.
-5. Calls/imports are linked to candidate targets with confidence labels.
-6. Git status, diff, and temporal coupling are attached.
-7. Structure baselines and quality guardrails generate alerts.
-8. Impact is calculated from changed hunks, symbol ranges, references, and test candidates.
-9. The current metrics are compared with persisted history and regression alerts are emitted.
-10. Configured validation commands run directly without a shell and attach bounded output.
-11. Metric history is appended under `.observatory/cache/`, and an immutable snapshot is sent to the GUI over a channel.
+5. Calls/imports are linked to candidate targets with confidence labels and stable edge identifiers.
+6. Git status, diff, and temporal coupling are attached with Observatory-owned paths excluded.
+7. A fail-closed project-boundary pass validates all source, symbol, reference, Git, and history records.
+8. Structure baselines and quality guardrails generate alerts.
+9. Saved user corrections suppress, retarget, or reclassify inferred edges.
+10. Impact is calculated from corrected references, changed hunks, symbol ranges, and test candidates.
+11. A final fail-closed boundary validates derived impact before publication.
+12. Metrics are compared with external history and regression alerts are emitted.
+13. Configured validation commands run directly without a shell and attach bounded output.
+14. An immutable snapshot is sent to the GUI over a channel.
 
-Periodic reconciliation protects against missed watcher events. High-churn generated directories and Observatory state are excluded from watcher-triggered rescans.
+Periodic reconciliation protects against missed watcher events. High-churn generated directories are excluded from watcher-triggered rescans.
 
-## Tree-sitter boundary
+## Observe rendering
 
-Tree-sitter provides a standard parser and query API. It does not guarantee identical node names in every grammar. The architecture confines those differences to query constants in `observatory-languages/src/registry.rs`. Adding a language does not require changes to traversal, graph, metrics, Git, engine, or UI code.
+Observe rendering is split by responsibility:
+
+- topology projection builds exact folder/file containment;
+- symbol projection builds Tree-sitter containment plus bounded incoming, outgoing, and unresolved reference neighborhoods for the selected file;
+- dependency projection performs bounded breadth-first neighborhood expansion;
+- the canvas handles pan, zoom, node/link hit testing, and confidence rendering;
+- the inspector handles navigation, safe editing, and persisted corrections.
 
 ## Resolution confidence
 
-- `exact`: direct fact, such as a changed public definition.
-- `high`: unique symbol-name target or import-supported target.
-- `medium`: ambiguous name resolved by directory/import/history evidence.
-- `low`: unresolved call name retained for visibility.
+- `exact` — direct fact, such as filesystem or syntax-tree containment, or a user-confirmed link;
+- `high` — unique symbol-name target or import-supported target;
+- `medium` — ambiguous name resolved by directory/import evidence;
+- `low` — unresolved or weakly inferred call name retained for visibility.
 
-The UI never silently presents probabilistic links as compiler-proven facts.
+The UI displays both the category and numeric score and never presents probabilistic links as compiler-proven facts.

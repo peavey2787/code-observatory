@@ -21,3 +21,5 @@
 | non-cooperating process bypasses gate | documented OS-boundary requirement |
 | probabilistic edge shown as certain | confidence carried in domain and displayed in UI |
 | baseline drifts silently | added/removed path and edge comparison alerts |
+| Observatory state appears as project change | external state directory plus crawler/Git/GUI root isolation |
+| inferred dependency is wrong | visible confidence plus per-project retarget/suppress correction |

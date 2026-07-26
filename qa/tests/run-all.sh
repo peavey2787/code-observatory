@@ -14,6 +14,12 @@ python3 qa/tools/policy-check.py
 section 'Launcher behavior'
 qa/tests/launcher.sh
 
+section 'Project isolation'
+qa/tests/project-isolation.sh
+
+section 'Observe workspace architecture'
+qa/tests/observe-workspace.sh
+
 section 'Formatting'
 cargo fmt --all --check
 

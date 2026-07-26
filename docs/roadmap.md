@@ -4,6 +4,9 @@
 
 - [x] modular Rust workspace;
 - [x] native GUI shell and major views;
+- [x] interactive Observe topology, symbol, and dependency projections;
+- [x] per-project reference corrections applied before impact;
+- [x] external project-state isolation with canonical-root verification;
 - [x] Tree-sitter query pipeline for seven language families;
 - [x] physical topology, symbols, calls, imports, and metrics;
 - [x] Git status, diff, and temporal coupling;

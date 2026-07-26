@@ -15,6 +15,16 @@ pub enum Confidence {
 
 impl Confidence {
     #[must_use]
+    pub const fn score(self) -> f32 {
+        match self {
+            Self::Low => 0.25,
+            Self::Medium => 0.65,
+            Self::High => 0.85,
+            Self::Exact => 1.0,
+        }
+    }
+
+    #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Low => "low",
@@ -35,6 +45,7 @@ pub enum ReferenceKind {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReferenceEdge {
+    pub id: String,
     pub source_file: FileId,
     pub source_symbol: Option<SymbolId>,
     pub target_file: Option<FileId>,

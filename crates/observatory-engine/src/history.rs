@@ -1,14 +1,20 @@
-use std::{fs::{self, OpenOptions}, io::{BufRead, BufReader, Write}, path::Path};
+use std::{
+    fs::{self, OpenOptions},
+    io::{BufRead, BufReader, Write},
+    path::Path,
+};
 
 use anyhow::{Context, Result};
 use observatory_domain::{RepositoryMetrics, TrendPoint};
+use observatory_project_state::ensure_project_state;
 
 const MAX_LOADED_POINTS: usize = 120;
 
 pub(crate) fn record(root: &Path, metrics: &RepositoryMetrics) -> Result<Vec<TrendPoint>> {
-    let directory = root.join(".observatory/cache");
-    fs::create_dir_all(&directory)?;
-    let path = directory.join("metrics.jsonl");
+    let path = ensure_project_state(root)?.metrics_history;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
     let mut points = load(&path)?;
     if points.last().is_none_or(|point| point.metrics != *metrics) {
         let point = TrendPoint {

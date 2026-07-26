@@ -3,6 +3,7 @@ use std::{collections::HashMap, path::{Path, PathBuf}};
 use anyhow::Result;
 use observatory_domain::{
     ChangedLineRange, GitChange, GitChangeKind, GitSummary, PriorSymbolTouch,
+    is_inspectable_project_path,
 };
 use observatory_languages::{detect_language, parse_source};
 
@@ -16,12 +17,48 @@ pub(crate) fn read_summary(root: &Path, recent_limit: usize) -> Result<GitSummar
     let head = git(root, &["rev-parse", "--short=12", "HEAD"])
         .ok()
         .map(|value| value.trim().to_owned());
-    let status_text = git(root, &["status", "--porcelain=v1", "--untracked-files=all"])?;
-    let numstat = git(root, &["diff", "--numstat", "HEAD", "--"]).unwrap_or_default();
+    let status_text = git(
+        root,
+        &[
+            "status",
+            "--porcelain=v1",
+            "--untracked-files=all",
+            "--",
+            ".",
+            ":(exclude).observatory/**",
+            ":(glob,exclude)**/.observatory/**",
+            ":(glob,exclude)**/.code-observatory-*",
+        ],
+    )?;
+    let numstat = git(
+        root,
+        &[
+            "diff",
+            "--numstat",
+            "HEAD",
+            "--",
+            ".",
+            ":(exclude).observatory/**",
+            ":(glob,exclude)**/.observatory/**",
+            ":(glob,exclude)**/.code-observatory-*",
+        ],
+    )
+    .unwrap_or_default();
     let counts = parse_numstat(&numstat);
     let diff = git(
         root,
-        &["diff", "--no-ext-diff", "--find-renames", "--unified=3", "HEAD", "--"],
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--find-renames",
+            "--unified=3",
+            "HEAD",
+            "--",
+            ".",
+            ":(exclude).observatory/**",
+            ":(glob,exclude)**/.observatory/**",
+            ":(glob,exclude)**/.code-observatory-*",
+        ],
     )
     .unwrap_or_default();
     let (changed_ranges, removed_ranges) = parse_hunk_ranges(&diff);
@@ -64,6 +101,13 @@ fn parse_status(
             } else {
                 (None, PathBuf::from(unquote(path_text)))
             };
+            if !is_inspectable_project_path(&path)
+                || old_path
+                    .as_ref()
+                    .is_some_and(|path| !is_inspectable_project_path(path))
+            {
+                return None;
+            }
             let kind = classify(status);
             let staged = status.as_bytes().first().is_some_and(|value| *value != b' ' && *value != b'?');
             let (additions, deletions) = counts.get(&path).copied().unwrap_or_default();
@@ -239,6 +283,20 @@ mod tests {
         assert_eq!(changes.len(), 2);
         assert_eq!(changes[0].additions, 3);
         assert_eq!(changes[1].kind, GitChangeKind::Untracked);
+    }
+
+    #[test]
+    fn ignores_observatory_owned_project_artifacts() {
+        let counts = HashMap::new();
+        let ranges = HashMap::new();
+        let changes = parse_status(
+            "?? .observatory/config.toml\n?? nested/.observatory/cache.jsonl\n M src/main.rs\n",
+            &counts,
+            &ranges,
+            &ranges,
+        );
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].path, PathBuf::from("src/main.rs"));
     }
 
     #[test]

@@ -6,6 +6,8 @@ Code Observatory is a Rust desktop application for understanding and governing a
 
 - A smooth native GUI built with `eframe`/`egui`.
 - A four-layer crawler: physical topology, Tree-sitter symbols, probabilistic cross-references, and Git history.
+- An interactive Observe workspace with zoomable file/folder topology, linked symbol/API neighborhoods, and dependency views.
+- Per-project confidence corrections that retarget or suppress inferred links before impact is calculated.
 - Built-in Tree-sitter query packs for Rust, Python, JavaScript, TypeScript/TSX, Go, C++, and C#.
 - Continuous background review using filesystem notifications plus periodic reconciliation scans, persisted metric history, and configurable regression sensitivity.
 - File, function, complexity, readability, duplication, coverage, and repository-size metrics.
@@ -40,11 +42,11 @@ cargo run --release -p code-observatory-app -- /path/to/project
 cargo run --release -p code-observatory-app -- --project /path/to/project
 ```
 
-The workspace requires Rust 1.88 or newer, uses Cargo resolver 3 for Rust-aware dependency selection, and pins Rust 1.97.1 for reproducible local runs. `rustup` selects that toolchain automatically from `rust-toolchain.toml`. The first scan creates project-local state under `.observatory/`. Source files are only read during analysis. Code Observatory never keeps project source files open between reads.
+The workspace requires Rust 1.88 or newer, uses Cargo resolver 3 for Rust-aware dependency selection, and pins Rust 1.97.1 for reproducible local runs. `rustup` selects that toolchain automatically from `rust-toolchain.toml`. Observatory-owned policies, access state, backups, baselines, history, and view corrections are stored outside the inspected repository under `${XDG_STATE_HOME:-$HOME/.local/state}/code-observatory/projects/<project-id>/`. Source files are only read during analysis, and the inspected tree is not modified unless the user explicitly saves a source edit.
 
 ## Agent access boundary
 
-The observatory provides a practical cooperative gate:
+The observatory provides a practical cooperative gate. The wrapper derives the same external per-project state directory as the GUI:
 
 1. `observe_only`: read-only agent sessions use Bubblewrap to mount the filesystem read-only; write sessions are denied.
 2. `cooperative`: write sessions launched through `scripts/with-agent-access.sh` obtain the same project advisory lease used by the safe editor, serializing cooperating writers.

@@ -34,8 +34,38 @@ done
 
 [[ -n "$PROJECT" && -n "$INTENT" && $# -gt 0 ]] || usage
 PROJECT="$(cd -- "$PROJECT" && pwd)"
-STATE="$PROJECT/.observatory/control/agent-access.json"
-LOCK="$PROJECT/.observatory/control/project-write.lock"
+STATE_DIR="$(python3 - "$PROJECT" <<'PY_STATE'
+import hashlib
+import os
+import sys
+
+project = os.path.realpath(sys.argv[1])
+base = os.environ.get("CODE_OBSERVATORY_STATE_HOME") or os.environ.get("XDG_STATE_HOME")
+if not base:
+    home = os.environ.get("HOME")
+    if not home:
+        raise SystemExit("HOME, XDG_STATE_HOME, and CODE_OBSERVATORY_STATE_HOME are unavailable")
+    base = os.path.join(home, ".local", "state")
+if not os.path.isabs(base):
+    print("The Code Observatory state directory must be absolute.", file=sys.stderr)
+    raise SystemExit(78)
+base = os.path.realpath(base)
+try:
+    inside_project = os.path.commonpath([project, base]) == project
+except ValueError:
+    inside_project = False
+if inside_project:
+    print(
+        f"Refusing Observatory state inside the inspected project: {base}",
+        file=sys.stderr,
+    )
+    raise SystemExit(78)
+key = hashlib.sha256(os.fsencode(project)).hexdigest()[:20]
+print(os.path.join(base, "code-observatory", "projects", key))
+PY_STATE
+)"
+STATE="$STATE_DIR/control/agent-access.json"
+LOCK="$STATE_DIR/control/project-write.lock"
 
 [[ -f "$STATE" ]] || {
   printf 'Agent access state is missing. Open the project in Code Observatory first.\n' >&2

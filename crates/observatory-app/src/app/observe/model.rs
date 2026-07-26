@@ -1,0 +1,105 @@
+use std::path::PathBuf;
+
+use eframe::egui::Vec2;
+use observatory_domain::{Confidence, FileId, SymbolId};
+use observatory_project_state::{ObserveViewKind, ProjectSettings};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VisualNodeKind {
+    Project,
+    Directory,
+    File,
+    Container,
+    Symbol,
+    Unresolved,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct VisualNode {
+    pub id: String,
+    pub label: String,
+    pub detail: String,
+    pub x: f32,
+    pub y: f32,
+    pub kind: VisualNodeKind,
+    pub confidence: Confidence,
+    pub path: Option<PathBuf>,
+    pub file_id: Option<FileId>,
+    pub symbol_id: Option<SymbolId>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct VisualEdge {
+    pub id: Option<String>,
+    pub from: String,
+    pub to: String,
+    pub label: String,
+    pub confidence: Confidence,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct VisualGraph {
+    pub nodes: Vec<VisualNode>,
+    pub edges: Vec<VisualEdge>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ObserveSelection {
+    Directory(PathBuf),
+    File(FileId),
+    Symbol(SymbolId),
+    Reference(String),
+    UnresolvedReference(String),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ObserveState {
+    pub settings: ProjectSettings,
+    pub focus_path: PathBuf,
+    pub search: String,
+    pub pan: Vec2,
+    pub zoom: f32,
+    pub fit_requested: bool,
+    pub selection: Option<ObserveSelection>,
+    pub correction_search: String,
+    pub correction_confidence: Confidence,
+    pub message: Option<String>,
+}
+
+impl Default for ObserveState {
+    fn default() -> Self {
+        Self::from_settings(ProjectSettings::default())
+    }
+}
+
+impl ObserveState {
+    #[must_use]
+    pub fn from_settings(settings: ProjectSettings) -> Self {
+        Self {
+            settings,
+            focus_path: PathBuf::new(),
+            search: String::new(),
+            pan: Vec2::new(28.0, 36.0),
+            zoom: 1.0,
+            fit_requested: true,
+            selection: None,
+            correction_search: String::new(),
+            correction_confidence: Confidence::High,
+            message: None,
+        }
+    }
+
+    pub fn apply_settings(&mut self, settings: ProjectSettings) {
+        self.settings = settings;
+    }
+
+    pub fn reset_camera(&mut self) {
+        self.fit_requested = true;
+    }
+
+    pub fn set_view(&mut self, view: ObserveViewKind) {
+        self.settings.observe.view = view;
+        self.selection = None;
+        self.reset_camera();
+    }
+}

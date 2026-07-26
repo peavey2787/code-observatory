@@ -15,6 +15,7 @@ observatory-config = { path = "../observatory-config" }
 observatory-domain = { path = "../observatory-domain" }
 observatory-git = { path = "../observatory-git" }
 observatory-guard = { path = "../observatory-guard" }
+observatory-project-state = { path = "../observatory-project-state" }
 serde_json.workspace = true
 
 [dev-dependencies]

@@ -10,6 +10,7 @@ use chrono::{DateTime, Utc};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use observatory_config::{ObservatoryConfig, StructureLockConfig};
 use observatory_domain::{Alert, AlertCode, Evidence, ProjectSnapshot};
+use observatory_project_state::ensure_project_state;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,7 +22,7 @@ struct StructureBaseline {
 }
 
 pub fn capture_structure_baselines(snapshot: &ProjectSnapshot, config: &ObservatoryConfig) -> Result<Vec<PathBuf>> {
-    let directory = snapshot.root.join(".observatory/locks");
+    let directory = ensure_project_state(&snapshot.root)?.structure_locks;
     fs::create_dir_all(&directory)?;
     let mut written = Vec::new();
     for rule in config.all_structure_locks() {
@@ -36,7 +37,9 @@ pub fn capture_structure_baselines(snapshot: &ProjectSnapshot, config: &Observat
 pub fn evaluate_structure_baselines(snapshot: &ProjectSnapshot, config: &ObservatoryConfig) -> Result<Vec<Alert>> {
     let mut alerts = Vec::new();
     for rule in config.all_structure_locks() {
-        let path = snapshot.root.join(".observatory/locks").join(format!("{}.json", safe_name(&rule.name)));
+        let path = ensure_project_state(&snapshot.root)?
+            .structure_locks
+            .join(format!("{}.json", safe_name(&rule.name)));
         if !path.exists() {
             continue;
         }

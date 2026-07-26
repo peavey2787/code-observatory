@@ -16,7 +16,7 @@
 3. verify the target remains inside the canonical project root;
 4. reject symbolic-link targets;
 5. re-read and compare the current hash;
-6. copy the existing file into a timestamped backup generation;
+6. copy the existing file into a timestamped generation under external per-project state;
 7. write a new file in the same directory with `create_new`;
 8. flush and `fsync` the temporary file;
 9. re-check the original hash while the lease is held;
@@ -40,4 +40,4 @@ Mode changes are serialized through the same project lease. A wrapped write sess
 
 ## Security boundary
 
-Advisory locks and state files coordinate cooperating tools. They cannot prevent a process with the same filesystem permissions from directly opening a source file and ignoring the protocol. Strong prevention requires an OS boundary: a restricted account, container, VM, mount namespace, or access-control policy. The included wrapper is designed to be the only entry point used for AI-agent sessions.
+Advisory locks and access state live outside the inspected repository and coordinate cooperating tools. They cannot prevent a process with the same filesystem permissions from directly opening a source file and ignoring the protocol. Strong prevention requires an OS boundary: a restricted account, container, VM, mount namespace, or access-control policy. The included wrapper is designed to be the only entry point used for AI-agent sessions.

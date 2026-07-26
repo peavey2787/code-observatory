@@ -8,6 +8,7 @@ use std::{
 use chrono::Utc;
 use observatory_config::ValidationCommandConfig;
 use observatory_domain::{ValidationRun, ValidationStatus};
+use observatory_project_state::ensure_project_state;
 
 const MAX_OUTPUT_CHARS: usize = 48_000;
 
@@ -24,7 +25,10 @@ pub(crate) fn run_all(
 
 fn run_one(root: &std::path::Path, config: &ValidationCommandConfig) -> ValidationRun {
     let started = Instant::now();
-    let cache = root.join(".observatory/cache/validation");
+    let cache = match ensure_project_state(root) {
+        Ok(paths) => paths.validation_cache,
+        Err(error) => return unavailable(config, started, format!("Could not resolve validation cache: {error}")),
+    };
     if let Err(error) = fs::create_dir_all(&cache) {
         return unavailable(config, started, format!("Could not create validation cache: {error}"));
     }

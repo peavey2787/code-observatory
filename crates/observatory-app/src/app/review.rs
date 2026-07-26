@@ -69,10 +69,10 @@ impl ObservatoryApp {
                             if let Some(path) = &alert.evidence.path {
                                 ui.label(RichText::new(path.display().to_string()).monospace().small().color(MUTED));
                             }
-                            if alert.evidence.file_id.is_some() && ui.small_button("Show in code map").clicked() {
+                            if alert.evidence.file_id.is_some() && ui.small_button("Show in Observe").clicked() {
                                 self.selected_file = alert.evidence.file_id.clone();
                                 self.selected_symbol = alert.evidence.symbol_id.clone();
-                                self.current_view = View::Explorer;
+                                self.current_view = View::Observe;
                             }
                         });
                     });

@@ -1,3 +1,5 @@
+mod boundary;
+mod corrections;
 mod history;
 mod regressions;
 mod validation;
@@ -14,6 +16,7 @@ use observatory_domain::{
 };
 use observatory_git::analyze_repository;
 use observatory_guard::{evaluate_structure_baselines, initialize_access};
+use observatory_project_state::load_project_settings;
 
 #[derive(Debug, Clone)]
 pub enum EngineCommand {
@@ -130,6 +133,7 @@ fn build_snapshot(root: &Path) -> Result<ProjectSnapshot> {
         }
         Err(error) => snapshot.alerts.push(engine_alert("Git analysis failed", error.to_string())),
     }
+    boundary::enforce(&mut snapshot).context("validate project boundary before analysis")?;
     match evaluate_structure_baselines(&snapshot, &config) {
         Ok(mut alerts) => snapshot.alerts.append(&mut alerts),
         Err(error) => snapshot.alerts.push(engine_alert("Structure lock evaluation failed", error.to_string())),
@@ -138,7 +142,17 @@ fn build_snapshot(root: &Path) -> Result<ProjectSnapshot> {
         Ok(state) => snapshot.agent_access = state.mode,
         Err(error) => snapshot.alerts.push(engine_alert("Agent access state failed", error.to_string())),
     }
+    match load_project_settings(root) {
+        Ok(settings) => {
+            let correction_alerts = corrections::apply(&mut snapshot, &settings);
+            snapshot.alerts.extend(correction_alerts);
+        }
+        Err(error) => snapshot
+            .alerts
+            .push(engine_alert("Project settings failed", error.to_string())),
+    }
     snapshot.affected = calculate_impact(&snapshot, &config);
+    boundary::enforce(&mut snapshot).context("validate final impact boundary")?;
     match history::record(root, &snapshot.metrics) {
         Ok(points) => {
             snapshot.trends = points;
@@ -181,22 +195,22 @@ fn should_review(root: &Path, event: &Event) -> bool {
 
 fn is_high_churn_path(path: &Path) -> bool {
     path.components().any(|component| {
-        matches!(
-            component.as_os_str().to_str(),
-            Some(
-                ".git"
-                    | ".observatory"
-                    | "target"
-                    | "node_modules"
-                    | "vendor"
-                    | ".venv"
-                    | ".pytest_cache"
-                    | "__pycache__"
-            )
-        )
+        component.as_os_str().to_str().is_some_and(|name| {
+            name.starts_with(".code-observatory-")
+                || matches!(
+                    name,
+                    ".git"
+                        | ".observatory"
+                        | "target"
+                        | "node_modules"
+                        | "vendor"
+                        | ".venv"
+                        | ".pytest_cache"
+                        | "__pycache__"
+                )
+        })
     })
 }
-
 
 fn validation_alert(run: &ValidationRun) -> Option<Alert> {
     let severity = match run.status {

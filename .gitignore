@@ -6,6 +6,3 @@
 *.swp
 *.swo
 *.tmp
-.observatory/cache/
-.observatory/backups/
-.observatory/control/*.lock

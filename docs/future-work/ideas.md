@@ -5,7 +5,7 @@
 - test-runner adapters that select only affected tests instead of running configured commands wholesale;
 - coverage heat maps and per-symbol coverage;
 - syntax-aware side-by-side diff rendering;
-- architecture graph visualization with clustering and temporal overlays;
+- graph clustering, saved layouts, and temporal overlays for the existing Observe workspace;
 - container or namespace broker for mandatory AI-agent isolation;
 - plugin API for organization-specific guardrails;
 - SARIF and CI annotation export;

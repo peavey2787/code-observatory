@@ -18,7 +18,8 @@ ALLOWED_FILES = {
     "observatory.advanced.toml",
     "rust-toolchain.toml",
 }
-MAX_RUST_LINES = 700
+MAX_RUST_LINES = 500
+MAX_FILES_PER_DIRECTORY = 20
 
 errors: list[str] = []
 entries = {path.name for path in ROOT.iterdir()}
@@ -30,6 +31,16 @@ for path in ROOT.iterdir():
         errors.append(f"unexpected top-level directory: {path.name}")
     if path.is_file() and path.name not in ALLOWED_FILES:
         errors.append(f"unexpected top-level file: {path.name}")
+
+for directory in [path for path in ROOT.rglob("*") if path.is_dir()]:
+    if any(part in {"target", ".git"} for part in directory.parts):
+        continue
+    direct_files = [path for path in directory.iterdir() if path.is_file()]
+    if len(direct_files) > MAX_FILES_PER_DIRECTORY:
+        errors.append(
+            f"directory exceeds {MAX_FILES_PER_DIRECTORY} direct files: "
+            f"{directory.relative_to(ROOT)} ({len(direct_files)})"
+        )
 
 for path in ROOT.rglob("*.rs"):
     if any(part in {"target", ".git"} for part in path.parts):

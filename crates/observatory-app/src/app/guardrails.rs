@@ -1,7 +1,10 @@
 use eframe::egui::{self, RichText};
-use observatory_config::serialize_basic_config;
+use observatory_config::{advanced_config_path, basic_config_path, serialize_basic_config};
 use observatory_domain::AgentAccessMode;
-use observatory_guard::{capture_structure_baselines, safe_write, safe_write_with_lease};
+use observatory_guard::{
+    capture_structure_baselines, safe_write_observatory_state,
+    safe_write_observatory_state_with_lease,
+};
 
 use super::{ObservatoryApp, View};
 use crate::{theme::{ACCENT, DANGER, GOOD, MUTED}, widgets};
@@ -112,12 +115,22 @@ impl ObservatoryApp {
                 }
             }
             if ui.button("Edit advanced policy").clicked() {
-                self.load_editor(std::path::Path::new(".observatory/advanced.toml"));
-                self.current_view = View::Editor;
+                match advanced_config_path(&root) {
+                    Ok(path) => {
+                        self.load_observatory_editor(path, "Advanced policy (project-specific)");
+                        self.current_view = View::Editor;
+                    }
+                    Err(error) => self.status = format!("Could not locate advanced policy: {error}"),
+                }
             }
             if ui.button("Edit basic policy as TOML").clicked() {
-                self.load_editor(std::path::Path::new(".observatory/config.toml"));
-                self.current_view = View::Editor;
+                match basic_config_path(&root) {
+                    Ok(path) => {
+                        self.load_observatory_editor(path, "Basic policy (project-specific)");
+                        self.current_view = View::Editor;
+                    }
+                    Err(error) => self.status = format!("Could not locate basic policy: {error}"),
+                }
             }
         });
     }
@@ -138,9 +151,15 @@ impl ObservatoryApp {
                 return;
             }
         };
-        let path = root.join(".observatory/config.toml");
+        let path = match basic_config_path(root) {
+            Ok(path) => path,
+            Err(error) => {
+                self.status = format!("Could not locate basic policy: {error}");
+                return;
+            }
+        };
         let result = if let Some(lease) = &self.exclusive_lease {
-            safe_write_with_lease(
+            safe_write_observatory_state_with_lease(
                 root,
                 &path,
                 &expected_hash,
@@ -149,7 +168,7 @@ impl ObservatoryApp {
                 lease,
             )
         } else {
-            safe_write(
+            safe_write_observatory_state(
                 root,
                 &path,
                 &expected_hash,

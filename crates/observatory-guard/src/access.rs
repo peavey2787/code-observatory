@@ -8,6 +8,7 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use fs2::FileExt;
 use observatory_domain::AgentAccessMode;
+use observatory_project_state::ensure_project_state;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,27 +50,30 @@ impl Drop for ProjectWriteLease {
 }
 
 pub fn acquire_write_lease(root: &Path) -> Result<ProjectWriteLease> {
-    let control = root.join(".observatory/control");
-    fs::create_dir_all(&control)?;
-    let path = control.join("project-write.lock");
+    let paths = ensure_project_state(root)?;
+    let parent = paths.write_lock.parent().context("write lock has no parent")?;
+    fs::create_dir_all(parent)?;
     let file = OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
-        .open(&path)?;
+        .open(&paths.write_lock)?;
     file.try_lock_exclusive().with_context(|| {
         format!(
             "project write lease is already held at {}; another editor or agent may be writing",
-            path.display()
+            paths.write_lock.display()
         )
     })?;
-    Ok(ProjectWriteLease { file, path })
+    Ok(ProjectWriteLease {
+        file,
+        path: paths.write_lock,
+    })
 }
 
 pub fn initialize_access(root: &Path, default_mode: AgentAccessMode) -> Result<AccessState> {
-    let path = root.join(".observatory/control/agent-access.json");
-    if path.exists() {
+    let paths = ensure_project_state(root)?;
+    if paths.access_state.exists() {
         return read_access(root);
     }
     let state = AccessState {
@@ -78,7 +82,7 @@ pub fn initialize_access(root: &Path, default_mode: AgentAccessMode) -> Result<A
         updated_at: Utc::now(),
         note: mode_note(default_mode).to_owned(),
     };
-    if create_initial_state(&path, &state)? {
+    if create_initial_state(&paths.access_state, &state)? {
         Ok(state)
     } else {
         read_access(root)
@@ -96,11 +100,11 @@ const fn mode_note(mode: AgentAccessMode) -> &'static str {
 }
 
 pub fn read_access(root: &Path) -> Result<AccessState> {
-    let path = root.join(".observatory/control/agent-access.json");
-    if !path.exists() {
+    let paths = ensure_project_state(root)?;
+    if !paths.access_state.exists() {
         return initialize_access(root, AgentAccessMode::ObserveOnly);
     }
-    let text = fs::read_to_string(&path)?;
+    let text = fs::read_to_string(&paths.access_state)?;
     serde_json::from_str(&text).context("parse agent access state")
 }
 
@@ -109,6 +113,7 @@ pub fn set_access(
     mode: AgentAccessMode,
     note: impl Into<String>,
 ) -> Result<AccessState> {
+    let paths = ensure_project_state(root)?;
     let previous = read_access(root).unwrap_or_default();
     let state = AccessState {
         mode,
@@ -116,7 +121,7 @@ pub fn set_access(
         updated_at: Utc::now(),
         note: note.into(),
     };
-    write_state(&root.join(".observatory/control/agent-access.json"), &state)?;
+    write_state(&paths.access_state, &state)?;
     Ok(state)
 }
 
@@ -196,7 +201,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn initialization_does_not_overwrite_existing_state() {
+    fn initialization_does_not_touch_or_overwrite_the_project() {
         let temp = tempfile::tempdir().expect("temp directory");
         let first = initialize_access(temp.path(), AgentAccessMode::Cooperative)
             .expect("initialize cooperative state");
@@ -204,5 +209,6 @@ mod tests {
             .expect("read existing state");
         assert_eq!(first.mode, AgentAccessMode::Cooperative);
         assert_eq!(second.mode, AgentAccessMode::Cooperative);
+        assert!(!temp.path().join(".observatory").exists());
     }
 }

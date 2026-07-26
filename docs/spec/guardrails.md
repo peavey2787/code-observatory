@@ -2,7 +2,7 @@
 
 ## Basic policy
 
-The basic file intentionally exposes only common team choices:
+The basic policy intentionally exposes only common project choices:
 
 - maximum lines per file;
 - maximum functions per file;
@@ -17,7 +17,7 @@ These defaults are opinions, not universal truths. Every subjective threshold is
 
 ## Advanced policy
 
-The advanced file contains less frequently changed controls:
+The advanced policy contains less frequently changed controls:
 
 - include/exclude globs;
 - maximum analyzed file size;
@@ -29,18 +29,13 @@ The advanced file contains less frequently changed controls:
 - opt-in direct validation commands and timeouts;
 - structure locks.
 
+Basic and advanced files are saved in external per-project state. Editing policy never creates or changes files inside the inspected repository.
+
 ## Generic structure locks
 
-A structure lock is a named projection of the repository. It consists of roots, optional include/exclude globs, and independent controls for additions, removals, and dependency edges. The same mechanism can protect:
+A structure lock is a named projection of the repository. It consists of roots, optional include/exclude globs, and independent controls for additions, removals, and dependency edges. The same mechanism can protect architecture boundaries, test layouts, generated interfaces, deployment manifests, documentation structure, or any path-defined subsystem.
 
-- architecture boundaries;
-- test layouts;
-- generated interfaces;
-- deployment manifests;
-- documentation structure;
-- any path-defined subsystem.
-
-Capturing a baseline writes JSON under `.observatory/locks/`. Future snapshots compare the current projection against that baseline. The baseline is reviewable and can be committed when team policy calls for it.
+Capturing a baseline writes JSON to the project’s external state directory. Future snapshots compare the current projection against that baseline. The mechanism is local by design; a future explicit export/import workflow is required before sharing baselines between users.
 
 ## Metric interpretation
 

@@ -6,7 +6,7 @@ Code Observatory is a codebase comprehension and governance environment. Its def
 
 1. physical files and folders;
 2. Tree-sitter definitions and syntax structure;
-3. imports, calls, and probabilistic cross-references;
+3. imports, calls, and confidence-scored cross-references;
 4. Git changes, history, and temporal coupling.
 
 The model answers five questions quickly:
@@ -21,23 +21,33 @@ The model answers five questions quickly:
 
 ### Open and observe
 
-The user opens any local project. The application creates `.observatory/` state, scans without holding source-file handles, imports Git and LCOV data when available, and displays a repository snapshot.
+The user opens any local project. Observatory-owned state is created outside the inspected tree under the user state directory, keyed by the canonical project path. The application scans without holding source-file handles, imports Git and LCOV data when available, and publishes one immutable repository snapshot.
 
-### Navigate
+### Navigate visually
 
-The code map exposes files, symbols, line ranges, signatures, metrics, and resolved callers. Search covers both paths and symbol names.
+The Observe workspace is the primary navigation surface. It provides three switchable views:
+
+- **Files and folders** — exact physical containment with click-to-drill folder focus.
+- **Symbols** — classes, interfaces, traits, structures, functions, and methods linked by exact containment plus incoming, outgoing, and unresolved references with confidence labels.
+- **Dependencies** — file and reference neighborhoods with pan, zoom, depth control, unresolved targets, and visible confidence scores.
+
+Selecting a node or link opens an inspector. Search applies to paths, symbol names, and symbol roles. Observe is the single repository-mapping workspace; there is no parallel list-only mapping surface.
+
+### Correct inferred relationships
+
+Cross-language links may be probabilistic. The inspector shows a confidence category and numeric score. A user may override confidence, retarget a link to the correct symbol, suppress an incorrect link, or clear a prior correction. Corrections are saved per project and applied before impact analysis.
 
 ### Review changes
 
-The diff view displays the working-tree patch. The impact view maps changed files to public symbols, executable definitions, callers, temporally coupled files, and tests. Every inferred relationship carries a confidence level.
+The diff view displays the working-tree patch. The impact view maps changed files to public symbols, executable definitions, callers, temporally coupled files, and tests. Observatory-owned state is excluded from crawling, Git status, diff, and impact.
 
 ### Govern structure
 
-Basic limits handle subjective team choices such as lines per file, functions per file, complexity, readability, coverage, and duplication. Advanced policy supports per-language overrides and generic structure locks.
+Basic limits handle subjective team choices such as lines per file, functions per file, complexity, readability, coverage, and duplication. Advanced policy supports per-language overrides and generic structure locks. Both policy levels are saved per project outside the inspected repository.
 
 ### Edit deliberately
 
-The editor is a fallback tool. It uses a project write lease, a content-hash precondition, a backup, and same-directory replacement. A detected concurrent edit aborts the save and preserves the in-memory buffer.
+The editor is a fallback tool. A source save uses the project write lease, a content-hash precondition, an external backup, and same-directory replacement. A detected concurrent edit aborts the save and preserves the in-memory buffer.
 
 ## Non-goals
 
@@ -46,7 +56,6 @@ The editor is a fallback tool. It uses a project write lease, a content-hash pre
 - Acting as a security sandbox for arbitrary processes with the same OS permissions.
 - Holding project files open or using mandatory source-file locks during analysis.
 - Becoming a configuration platform with hundreds of independent toggles.
-
 
 ## Validation commands
 

@@ -5,7 +5,6 @@ exclude = [
   "**/target/**",
   "**/node_modules/**",
   "**/vendor/**",
-  "**/.observatory/**",
 ]
 max_file_bytes = 2097152
 periodic_rescan_seconds = 30

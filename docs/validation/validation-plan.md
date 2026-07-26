@@ -5,11 +5,12 @@
 The master script runs:
 
 1. repository structure and source-size policy;
-2. `cargo fmt --check`;
-3. workspace check across targets and features;
-4. Clippy with warnings denied;
-5. unit and integration tests;
-6. documentation with warnings denied.
+2. launcher, external project-state isolation, and modular Observe architecture harnesses;
+3. `cargo fmt --check`;
+4. workspace check across targets and features;
+5. Clippy with warnings denied;
+6. unit and integration tests;
+7. documentation with warnings denied.
 
 ## Required integration tests before a hardened release
 
