@@ -17,7 +17,7 @@ impl ObservatoryApp {
     ) {
         let Some(edge) = snapshot.references.iter().find(|edge| edge.id == edge_id) else {
             ui.label("This link is suppressed or no longer exists in the latest snapshot.");
-            if ui.button("Clear saved correction").clicked() {
+            if widgets::full_width_button(ui, "Clear saved correction").clicked() {
                 self.clear_reference_correction(edge_id);
             }
             return;
@@ -28,7 +28,10 @@ impl ObservatoryApp {
             &format!("{:?} at line {}", edge.kind, edge.line),
             edge.confidence,
         );
-        ui.label(format!("Confidence score: {:.0}%", edge.confidence.score() * 100.0));
+        ui.label(format!(
+            "Confidence score: {:.0}%",
+            edge.confidence.score() * 100.0
+        ));
         if let Some(source) = snapshot.file(&edge.source_file) {
             ui.add(egui::Label::new(format!("From: {}", source.relative_path.display())).wrap());
         }
@@ -78,28 +81,27 @@ impl ObservatoryApp {
                     );
                 }
             });
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Apply confidence").clicked() {
-                self.upsert_reference_correction(
-                    edge,
-                    edge.target_symbol.clone(),
-                    self.observe.correction_confidence,
-                    false,
-                );
-            }
-            if ui.button("Mark incorrect").clicked() {
-                self.upsert_reference_correction(edge, None, Confidence::Low, true);
-            }
-            if ui.button("Clear correction").clicked() {
-                self.clear_reference_correction(&edge.id);
-            }
-        });
+        if widgets::full_width_button(ui, "Apply confidence").clicked() {
+            self.upsert_reference_correction(
+                edge,
+                edge.target_symbol.clone(),
+                self.observe.correction_confidence,
+                false,
+            );
+        }
+        if widgets::full_width_button(ui, "Mark incorrect").clicked() {
+            self.upsert_reference_correction(edge, None, Confidence::Low, true);
+        }
+        if widgets::full_width_button(ui, "Clear correction").clicked() {
+            self.clear_reference_correction(&edge.id);
+        }
+
         ui.add_space(8.0);
         ui.label("Retarget to a symbol");
         ui.add(
             egui::TextEdit::singleline(&mut self.observe.correction_search)
                 .hint_text("type symbol or file name…")
-                .desired_width(ui.available_width().min(280.0)),
+                .desired_width(ui.available_width().max(1.0)),
         );
         let query = self.observe.correction_search.trim().to_ascii_lowercase();
         if !query.is_empty() {

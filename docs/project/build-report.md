@@ -11,7 +11,7 @@ This repository contains a functional application baseline rather than screensho
 - all Observatory-owned state moved outside the inspected repository into an XDG-compatible per-project state directory;
 - crawler, Git status, Git diff, temporal history, impact, watcher filtering, and GUI snapshot acceptance independently enforce project isolation;
 - one modular Observe workspace provides the repository-mapping experience without a redundant list-only surface;
-- Observe provides responsive top-to-bottom physical topology, symbol containment, and dependency projections with pan, zoom, search, depth control, breadcrumbs, cumulative expansion, optional connecting lines, a hideable Selection actions panel, and project-specific color customization;
+- Observe provides responsive top-to-bottom physical topology, symbol containment, and dependency projections with pan, zoom, search, depth control, breadcrumbs, progressive tree navigation, optional connecting lines, a padded, hideable Selection actions panel with full-width controls, and project-specific color customization;
 - inferred references expose numeric confidence and can be retargeted, suppressed, or reclassified by the user;
 - user corrections and Observe defaults persist per project, use line-movement-resistant identities, and are applied before impact calculation;
 - a pre-analysis and final fail-closed boundary prevents mixed records from ever being published as a snapshot;

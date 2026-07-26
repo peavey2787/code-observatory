@@ -65,6 +65,11 @@ fn responsive_column_count(
         .min(item_count.max(1))
 }
 
+pub fn full_width_button(ui: &mut Ui, label: &str) -> egui::Response {
+    let width = ui.available_width().max(1.0);
+    ui.add_sized([width, 30.0], egui::Button::new(label))
+}
+
 pub fn page_title(ui: &mut Ui, title: &str, subtitle: &str) {
     ui.heading(title);
     ui.add_space(2.0);

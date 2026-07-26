@@ -105,17 +105,38 @@ impl ObservatoryApp {
                         )
                         .changed();
                 });
-                let expand_changed = ui
-                    .checkbox(
-                        &mut self.observe.settings.observe.expand_in_place,
-                        "Expand folders in place and keep previous levels visible",
-                    )
-                    .changed();
-                if expand_changed {
-                    preferences_changed = true;
-                    if self.observe.settings.observe.expand_in_place {
-                        self.observe.focus_path = std::path::PathBuf::new();
-                        self.observe.reset_camera();
+                if self.observe.settings.observe.view == ObserveViewKind::Topology {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Topology view mode").strong());
+                    let progressive_changed = ui
+                        .checkbox(
+                            &mut self.observe.settings.observe.progressive_tree,
+                            "Progressive tree",
+                        )
+                        .changed();
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(
+                                concat!(
+                                    "Off focuses one folder at a time. On starts at the project ",
+                                    "root and retains each level as you reveal the next one."
+                                ),
+                            )
+                            .small()
+                            .color(MUTED),
+                        )
+                        .wrap(),
+                    );
+                    if progressive_changed {
+                        preferences_changed = true;
+                        if self.observe.settings.observe.progressive_tree {
+                            self.observe.focus_path = std::path::PathBuf::new();
+                            self.observe.selection = Some(ObserveSelection::Directory(
+                                std::path::PathBuf::new(),
+                            ));
+                            self.observe.settings.observe.depth = 1;
+                            self.observe.reset_camera();
+                        }
                     }
                 }
                 preferences_changed |= ui
@@ -145,9 +166,12 @@ impl ObservatoryApp {
                         && ui.button("Expand all levels").clicked()
                     {
                         self.observe.focus_path = std::path::PathBuf::new();
+                        self.observe.selection = Some(ObserveSelection::Directory(
+                            std::path::PathBuf::new(),
+                        ));
                         self.observe.settings.observe.depth =
                             topology::maximum_depth(snapshot, &self.observe.focus_path);
-                        self.observe.settings.observe.expand_in_place = true;
+                        self.observe.settings.observe.progressive_tree = true;
                         self.observe.reset_camera();
                         preferences_changed = true;
                     }
@@ -156,6 +180,10 @@ impl ObservatoryApp {
                         self.observe.selection = Some(ObserveSelection::Directory(
                             std::path::PathBuf::new(),
                         ));
+                        if self.observe.settings.observe.progressive_tree {
+                            self.observe.settings.observe.depth = 1;
+                            preferences_changed = true;
+                        }
                         self.observe.reset_camera();
                     }
                     if ui.button("Customize colors").clicked() {
@@ -187,10 +215,14 @@ impl ObservatoryApp {
                 );
                 if self.observe.settings.observe.show_actions_panel {
                     ui.add_space(10.0);
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.set_min_height(320.0);
-                        self.observe_actions_panel(ui, snapshot);
-                    });
+                    egui::Frame::group(ui.style())
+                        .inner_margin(egui::Margin::same(12))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width().max(1.0));
+                            ui.set_min_height(320.0);
+                            self.observe_actions_panel(ui, snapshot, false);
+                        });
+                    ui.add_space(12.0);
                 }
             });
     }
@@ -203,33 +235,44 @@ impl ObservatoryApp {
         colors: &observatory_project_state::ObserveColors,
     ) {
         let available = ui.available_size();
+        let right_padding = 12.0_f32;
+        let bottom_padding = 12.0_f32;
+        let usable_height = (available.y - bottom_padding).max(1.0);
         if !self.observe.settings.observe.show_actions_panel {
             ui.allocate_ui_with_layout(
-                available,
+                egui::Vec2::new((available.x - right_padding).max(1.0), usable_height),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| canvas::show(ui, graph, &mut self.observe, colors),
             );
             return;
         }
-        let actions_width = 360.0_f32.min((available.x * 0.36).max(300.0));
+        let gap = 10.0_f32;
+        let usable_width = (available.x - right_padding).max(1.0);
+        let actions_width = 360.0_f32.min((usable_width * 0.36).max(300.0));
+        let canvas_width = (usable_width - actions_width - gap).max(240.0);
         ui.allocate_ui_with_layout(
-            available,
+            egui::Vec2::new(usable_width, usable_height),
             egui::Layout::left_to_right(egui::Align::TOP),
             |ui| {
                 ui.allocate_ui_with_layout(
-                    egui::Vec2::new(
-                        (available.x - actions_width - 10.0).max(240.0),
-                        available.y.max(1.0),
-                    ),
+                    egui::Vec2::new(canvas_width, usable_height),
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| canvas::show(ui, graph, &mut self.observe, colors),
                 );
-                ui.add_space(10.0);
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.set_width(actions_width);
-                    ui.set_height(available.y.max(1.0));
-                    self.observe_actions_panel(ui, snapshot);
-                });
+                ui.add_space(gap);
+                ui.allocate_ui_with_layout(
+                    egui::Vec2::new(actions_width, usable_height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        egui::Frame::group(ui.style())
+                            .inner_margin(egui::Margin::same(12))
+                            .show(ui, |ui| {
+                                ui.set_width((actions_width - 24.0).max(1.0));
+                                ui.set_height((usable_height - 24.0).max(1.0));
+                                self.observe_actions_panel(ui, snapshot, true);
+                            });
+                    },
+                );
             },
         );
     }

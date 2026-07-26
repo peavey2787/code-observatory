@@ -8,5 +8,5 @@
 - `responsive-ui.sh` enforces scrollable application pages, responsive navigation, vertical Observe layering, breadcrumbs, project-specific semantic colors, and manual/automatic review behavior.
 - `observe-workspace.sh` enforces one modular Observe workspace, all three projections, persistent corrections, stable inference identities, correction ordering, and the shared fail-closed project boundary.
 
-- `observe-actions.sh` enforces the responsive selection-actions panel, asynchronous clipboard exports, guarded file management, external trash, cumulative topology expansion, hidden-line mode, and double-click-to-edit.
+- `observe-actions.sh` enforces the responsive selection-actions panel, asynchronous clipboard exports, guarded file management, external trash, root-first progressive topology expansion, hidden-line mode, and double-click-to-edit.
 - `../tools/rust-lexical-check.py` provides a reproducible pre-compiler delimiter, comment, and string integrity check for every Rust source file.

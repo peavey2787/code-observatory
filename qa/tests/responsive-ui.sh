@@ -37,6 +37,12 @@ grep -Fq 'Customize colors' "$OBSERVE"
 grep -Fq 'breadcrumbs::show' "$OBSERVE"
 grep -Fq 'ObserveColors' "$SETTINGS"
 
+grep -Fq 'let right_padding = 12.0_f32;' "$OBSERVE"
+grep -Fq 'let bottom_padding = 12.0_f32;' "$OBSERVE"
+grep -Fq '.inner_margin(egui::Margin::same(12))' "$OBSERVE"
+grep -Fq 'ui.set_width(content_width);' crates/observatory-app/src/app/observe/actions.rs
+grep -Fq 'pub fn full_width_button' "$WIDGETS"
+
 grep -Fq 'pub fn scroll_page' "$WIDGETS"
 grep -Fq 'pub fn responsive_grid' "$WIDGETS"
 grep -Fq 'safe-editor-content-scroll' "$EDITOR"

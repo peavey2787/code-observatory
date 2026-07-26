@@ -15,7 +15,15 @@ use crate::{
 };
 
 impl ObservatoryApp {
-    pub(super) fn observe_actions_panel(&mut self, ui: &mut egui::Ui, snapshot: &ProjectSnapshot) {
+    pub(super) fn observe_actions_panel(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &ProjectSnapshot,
+        scroll_content: bool,
+    ) {
+        let panel_width = ui.available_width().max(1.0);
+        ui.set_width(panel_width);
+
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Selection actions").size(17.0).strong());
             if ui.small_button("Hide panel").clicked() {
@@ -35,24 +43,45 @@ impl ObservatoryApp {
             ui.add_space(6.0);
         }
 
-        let Some(selection) = self.observe.selection.clone() else {
-            self.empty_actions_panel(ui);
-            return;
-        };
-        egui::ScrollArea::vertical()
-            .id_salt("observe-selection-actions-scroll")
-            .auto_shrink([false, false])
-            .show(ui, |ui| match selection {
-                ObserveSelection::Directory(path) => self.directory_actions(ui, snapshot, &path),
-                ObserveSelection::File(file_id) => self.file_actions(ui, snapshot, &file_id),
-                ObserveSelection::Symbol(symbol_id) => {
-                    self.symbol_actions(ui, snapshot, &symbol_id);
-                }
-                ObserveSelection::Reference(edge_id)
-                | ObserveSelection::UnresolvedReference(edge_id) => {
-                    self.reference_actions(ui, snapshot, &edge_id);
-                }
-            });
+        let selection = self.observe.selection.clone();
+        let content_width = (panel_width - 4.0).max(1.0);
+        if scroll_content {
+            egui::ScrollArea::vertical()
+                .id_salt("observe-selection-actions-scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_width(content_width);
+                    self.render_selection_actions(ui, snapshot, selection);
+                });
+        } else {
+            ui.set_width(content_width);
+            self.render_selection_actions(ui, snapshot, selection);
+        }
+    }
+
+    fn render_selection_actions(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &ProjectSnapshot,
+        selection: Option<ObserveSelection>,
+    ) {
+        match selection {
+            None => self.empty_actions_panel(ui),
+            Some(ObserveSelection::Directory(path)) => {
+                self.directory_actions(ui, snapshot, &path);
+            }
+            Some(ObserveSelection::File(file_id)) => {
+                self.file_actions(ui, snapshot, &file_id);
+            }
+            Some(ObserveSelection::Symbol(symbol_id)) => {
+                self.symbol_actions(ui, snapshot, &symbol_id);
+            }
+            Some(ObserveSelection::Reference(edge_id))
+            | Some(ObserveSelection::UnresolvedReference(edge_id)) => {
+                self.reference_actions(ui, snapshot, &edge_id);
+            }
+        }
+        ui.add_space(12.0);
     }
 
     pub(crate) fn poll_observe_clipboard(&mut self, context: &egui::Context) {
@@ -133,42 +162,40 @@ impl ObservatoryApp {
             .wrap(),
         );
         ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Copy path").clicked() {
-                ui.ctx().copy_text(self.display_project_path(path));
-                self.observe.action_message = Some("Folder path copied.".to_owned());
-            }
-            if ui.button("Reveal in file manager").clicked() {
-                let result = self.reveal_project_path(path);
-                self.record_action_result(result, "Opened the folder.");
-            }
-            if ui.button("Copy folder listing").clicked() {
-                self.start_clipboard_export(ClipboardRequest::FolderManifest {
-                    directory: path.to_path_buf(),
-                    files: files_in_directory(snapshot, path),
-                });
-            }
-            if ui.button("Copy all text files").clicked() {
-                self.start_clipboard_export(ClipboardRequest::FolderText {
-                    directory: path.to_path_buf(),
-                    files: files_in_directory(snapshot, path),
-                });
-            }
-        });
+        widgets::section_title(ui, "Clipboard and navigation");
+        if widgets::full_width_button(ui, "Copy path").clicked() {
+            ui.ctx().copy_text(self.display_project_path(path));
+            self.observe.action_message = Some("Folder path copied.".to_owned());
+        }
+        if widgets::full_width_button(ui, "Reveal in file manager").clicked() {
+            let result = self.reveal_project_path(path);
+            self.record_action_result(result, "Opened the folder.");
+        }
+        if widgets::full_width_button(ui, "Copy folder listing").clicked() {
+            self.start_clipboard_export(ClipboardRequest::FolderManifest {
+                directory: path.to_path_buf(),
+                files: files_in_directory(snapshot, path),
+            });
+        }
+        if widgets::full_width_button(ui, "Copy all text files").clicked() {
+            self.start_clipboard_export(ClipboardRequest::FolderText {
+                directory: path.to_path_buf(),
+                files: files_in_directory(snapshot, path),
+            });
+        }
         ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Focus this folder").clicked() {
-                self.observe.focus_path = path.to_path_buf();
-                self.observe.settings.observe.view = ObserveViewKind::Topology;
-                self.observe.reset_camera();
-                self.persist_observe_settings(false);
-            }
-            if ui.button("Show project root").clicked() {
-                self.observe.focus_path = PathBuf::new();
-                self.observe.selection = Some(ObserveSelection::Directory(PathBuf::new()));
-                self.observe.reset_camera();
-            }
-        });
+        widgets::section_title(ui, "Observe");
+        if widgets::full_width_button(ui, "Focus this folder").clicked() {
+            self.observe.focus_path = path.to_path_buf();
+            self.observe.settings.observe.view = ObserveViewKind::Topology;
+            self.observe.reset_camera();
+            self.persist_observe_settings(false);
+        }
+        if widgets::full_width_button(ui, "Show project root").clicked() {
+            self.observe.focus_path = PathBuf::new();
+            self.observe.selection = Some(ObserveSelection::Directory(PathBuf::new()));
+            self.observe.reset_camera();
+        }
         self.file_management(ui, path, true);
     }
 
@@ -189,43 +216,41 @@ impl ObservatoryApp {
             widgets::badge(ui, &format!("complexity {}", file.complexity), ACCENT);
         });
         ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Open in editor").clicked() {
-                self.open_in_editor(&file.relative_path);
-            }
-            if file
-                .relative_path
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("sh"))
-                && ui.button("Run shell script").clicked()
-            {
-                let result = self.run_shell_script(&file.relative_path);
-                self.record_action_result(result, "Shell script opened in a terminal.");
-            }
-            if ui.button("Copy file contents").clicked() {
-                self.start_clipboard_export(ClipboardRequest::FileText(file.relative_path.clone()));
-            }
-            if ui.button("Copy path").clicked() {
-                ui.ctx().copy_text(self.display_project_path(&file.relative_path));
-                self.observe.action_message = Some("File path copied.".to_owned());
-            }
-            if ui.button("Reveal in file manager").clicked() {
-                let result = self.reveal_project_path(&file.relative_path);
-                self.record_action_result(result, "Opened the containing folder.");
-            }
-        });
+        widgets::section_title(ui, "File actions");
+        if widgets::full_width_button(ui, "Open in editor").clicked() {
+            self.open_in_editor(&file.relative_path);
+        }
+        if file
+            .relative_path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("sh"))
+            && widgets::full_width_button(ui, "Run shell script").clicked()
+        {
+            let result = self.run_shell_script(&file.relative_path);
+            self.record_action_result(result, "Shell script opened in a terminal.");
+        }
+        if widgets::full_width_button(ui, "Copy file contents").clicked() {
+            self.start_clipboard_export(ClipboardRequest::FileText(file.relative_path.clone()));
+        }
+        if widgets::full_width_button(ui, "Copy path").clicked() {
+            ui.ctx().copy_text(self.display_project_path(&file.relative_path));
+            self.observe.action_message = Some("File path copied.".to_owned());
+        }
+        if widgets::full_width_button(ui, "Reveal in file manager").clicked() {
+            let result = self.reveal_project_path(&file.relative_path);
+            self.record_action_result(result, "Opened the containing folder.");
+        }
         ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Show symbols").clicked() {
-                self.observe.set_view(ObserveViewKind::Symbols);
-                self.persist_observe_settings(false);
-            }
-            if ui.button("Show dependencies").clicked() {
-                self.observe.set_view(ObserveViewKind::Dependencies);
-                self.persist_observe_settings(false);
-            }
-        });
+        widgets::section_title(ui, "Explore");
+        if widgets::full_width_button(ui, "Show symbols").clicked() {
+            self.observe.set_view(ObserveViewKind::Symbols);
+            self.persist_observe_settings(false);
+        }
+        if widgets::full_width_button(ui, "Show dependencies").clicked() {
+            self.observe.set_view(ObserveViewKind::Dependencies);
+            self.persist_observe_settings(false);
+        }
         self.file_management(ui, &file.relative_path, false);
     }
 
@@ -257,21 +282,20 @@ impl ObservatoryApp {
             .count();
         ui.label(format!("{incoming} incoming · {outgoing} outgoing references"));
         ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Copy signature").clicked() {
-                ui.ctx().copy_text(symbol.signature.clone());
-                self.observe.action_message = Some("Symbol signature copied.".to_owned());
+        widgets::section_title(ui, "Symbol actions");
+        if widgets::full_width_button(ui, "Copy signature").clicked() {
+            ui.ctx().copy_text(symbol.signature.clone());
+            self.observe.action_message = Some("Symbol signature copied.".to_owned());
+        }
+        if let Some(file) = snapshot.file(&symbol.file_id) {
+            if widgets::full_width_button(ui, "Open containing file").clicked() {
+                self.open_in_editor(&file.relative_path);
             }
-            if let Some(file) = snapshot.file(&symbol.file_id) {
-                if ui.button("Open containing file").clicked() {
-                    self.open_in_editor(&file.relative_path);
-                }
-                if ui.button("Copy file path").clicked() {
-                    ui.ctx().copy_text(self.display_project_path(&file.relative_path));
-                    self.observe.action_message = Some("Containing file path copied.".to_owned());
-                }
+            if widgets::full_width_button(ui, "Copy file path").clicked() {
+                ui.ctx().copy_text(self.display_project_path(&file.relative_path));
+                self.observe.action_message = Some("Containing file path copied.".to_owned());
             }
-        });
+        }
     }
 
     pub(super) fn selection_heading(
@@ -292,7 +316,9 @@ impl ObservatoryApp {
             return;
         };
         match self.observe.clipboard_job.start(root, request) {
-            Ok(()) => self.observe.action_message = Some("Preparing clipboard export…".to_owned()),
+            Ok(()) => {
+                self.observe.action_message = Some("Preparing clipboard export…".to_owned());
+            }
             Err(error) => self.observe.action_message = Some(error),
         }
     }

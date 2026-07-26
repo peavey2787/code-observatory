@@ -88,7 +88,7 @@ pub struct ObservePreferences {
     pub depth: usize,
     pub show_low_confidence: bool,
     pub show_connections: bool,
-    pub expand_in_place: bool,
+    pub progressive_tree: bool,
     pub show_actions_panel: bool,
     pub colors: ObserveColors,
 }
@@ -100,7 +100,7 @@ impl Default for ObservePreferences {
             depth: 3,
             show_low_confidence: true,
             show_connections: true,
-            expand_in_place: false,
+            progressive_tree: false,
             show_actions_panel: true,
             colors: ObserveColors::default(),
         }
@@ -154,14 +154,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn older_project_settings_receive_default_observe_colors() {
+    fn partial_project_settings_receive_default_observe_values() {
         let settings: ProjectSettings = serde_json::from_str(
-            r#"{"observe":{"view":"topology","depth":2,"show_low_confidence":true},"reference_corrections":[]}"#,
+            concat!(
+                r#"{"observe":{"view":"topology","depth":2,"show_low_confidence":true},"#,
+                r#""reference_corrections":[]}"#
+            ),
         )
         .expect("deserialize settings");
         assert_eq!(settings.observe.colors, ObserveColors::default());
         assert!(settings.observe.show_connections);
-        assert!(!settings.observe.expand_in_place);
+        assert!(!settings.observe.progressive_tree);
         assert!(settings.observe.show_actions_panel);
     }
 }

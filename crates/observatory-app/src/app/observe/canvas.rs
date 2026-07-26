@@ -156,8 +156,9 @@ pub(crate) fn show(
             state.pending_open_file = node.file_id.clone();
         } else if node_response.clicked() {
             state.selection = match node.kind {
-                VisualNodeKind::Project => node.path.clone().map(ObserveSelection::Directory),
-                VisualNodeKind::Directory => select_directory(state, node.path.clone()),
+                VisualNodeKind::Project | VisualNodeKind::Directory => {
+                    select_directory(state, node.path.clone())
+                }
                 VisualNodeKind::File => node.file_id.clone().map(ObserveSelection::File),
                 VisualNodeKind::Container | VisualNodeKind::Symbol => {
                     node.symbol_id.clone().map(ObserveSelection::Symbol)
@@ -184,18 +185,17 @@ pub(crate) fn show(
 }
 
 
-fn select_directory(state: &mut ObserveState, path: Option<std::path::PathBuf>) -> Option<ObserveSelection> {
+fn select_directory(
+    state: &mut ObserveState,
+    path: Option<std::path::PathBuf>,
+) -> Option<ObserveSelection> {
     let path = path?;
-    if state.settings.observe.expand_in_place {
+    if state.settings.observe.progressive_tree {
         let relative_depth = path
             .strip_prefix(&state.focus_path)
             .map_or(0, |relative| relative.components().count());
-        state.settings.observe.depth = state
-            .settings
-            .observe
-            .depth
-            .max(relative_depth.saturating_add(1))
-            .min(64);
+        state.settings.observe.depth =
+            next_progressive_depth(state.settings.observe.depth, relative_depth);
         state.settings_dirty = true;
         state.reset_camera();
     } else {
@@ -203,6 +203,24 @@ fn select_directory(state: &mut ObserveState, path: Option<std::path::PathBuf>) 
         state.reset_camera();
     }
     Some(ObserveSelection::Directory(path))
+}
+
+fn next_progressive_depth(current_depth: usize, selected_relative_depth: usize) -> usize {
+    current_depth
+        .max(selected_relative_depth.saturating_add(2))
+        .min(64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_progressive_depth;
+
+    #[test]
+    fn progressive_clicks_reveal_exactly_the_next_level() {
+        assert_eq!(next_progressive_depth(1, 0), 2);
+        assert_eq!(next_progressive_depth(2, 1), 3);
+        assert_eq!(next_progressive_depth(5, 1), 5);
+    }
 }
 
 fn paint_arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32) {

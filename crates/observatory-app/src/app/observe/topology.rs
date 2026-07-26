@@ -1,4 +1,7 @@
-use std::{collections::{BTreeMap, HashMap}, path::{Path, PathBuf}};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::{Path, PathBuf},
+};
 
 use observatory_domain::{Confidence, ProjectSnapshot};
 
@@ -72,7 +75,7 @@ pub(crate) fn build(
         if components.is_empty() {
             continue;
         }
-        let visible_components = components.len().min(depth.max(1));
+        let visible_components = visible_component_count(components.len(), depth);
         let mut parent = focus.to_path_buf();
         for (index, component) in components.iter().take(visible_components).enumerate() {
             let mut child = parent.clone();
@@ -116,7 +119,13 @@ pub(crate) fn build(
                     .find(|file| file.relative_path == path)
                     .map_or_else(
                         || "file".to_owned(),
-                        |file| format!("{} · {} lines", file.language.display_name(), file.total_lines),
+                        |file| {
+                            format!(
+                                "{} · {} lines",
+                                file.language.display_name(),
+                                file.total_lines
+                            )
+                        },
                     ),
                 _ => "folder".to_owned(),
             };
@@ -149,13 +158,28 @@ fn path_id(path: &Path) -> String {
     format!("path:{}", path.to_string_lossy())
 }
 
+fn visible_component_count(component_count: usize, depth: usize) -> usize {
+    component_count.min(depth.saturating_sub(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::visible_component_count;
+
+    #[test]
+    fn depth_one_shows_only_the_project_root() {
+        assert_eq!(visible_component_count(4, 1), 0);
+        assert_eq!(visible_component_count(4, 2), 1);
+        assert_eq!(visible_component_count(4, 5), 4);
+    }
+}
 
 pub(crate) fn maximum_depth(snapshot: &ProjectSnapshot, focus: &Path) -> usize {
     snapshot
         .files
         .iter()
         .filter_map(|file| file.relative_path.strip_prefix(focus).ok())
-        .map(|relative| relative.components().count())
+        .map(|relative| relative.components().count().saturating_add(1))
         .max()
         .unwrap_or(1)
         .clamp(1, 64)

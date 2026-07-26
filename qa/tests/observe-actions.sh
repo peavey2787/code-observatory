@@ -22,6 +22,9 @@ done
 ! grep -Rqs 'Inspector' crates/observatory-app/src/app/observe docs/spec
 
 grep -Fq 'Selection actions' "$ACTIONS"
+grep -Fq 'scroll_content: bool' "$ACTIONS"
+grep -Fq 'self.observe_actions_panel(ui, snapshot, false);' "$OBSERVE"
+grep -Fq 'self.observe_actions_panel(ui, snapshot, true);' "$OBSERVE"
 grep -Fq 'Hide panel' "$ACTIONS"
 grep -Fq 'Open in editor' "$ACTIONS"
 grep -Fq 'Copy file contents' "$ACTIONS"
@@ -52,19 +55,32 @@ grep -Fq 'self.poll_observe_clipboard(context);' "$APP"
 
 grep -Fq 'Filters and view settings' "$OBSERVE"
 grep -Fq '.default_open(false)' "$OBSERVE"
-grep -Fq 'Expand folders in place and keep previous levels visible' "$OBSERVE"
+grep -Fq 'Topology view mode' "$OBSERVE"
+grep -Fq 'Progressive tree' "$OBSERVE"
+grep -Fq 'self.observe.settings.observe.depth = 1;' "$OBSERVE"
 grep -Fq 'Show connecting lines' "$OBSERVE"
 grep -Fq 'Show selection actions panel' "$OBSERVE"
 grep -Fq 'Expand all levels' "$OBSERVE"
 grep -Fq 'synchronize_observe_selection' "$OBSERVE"
 grep -Fq 'self.observe.focus_path = std::path::PathBuf::new();' "$OBSERVE"
 grep -Fq 'show_connections' "$SETTINGS"
-grep -Fq 'expand_in_place' "$SETTINGS"
+grep -Fq 'progressive_tree' "$SETTINGS"
 grep -Fq 'show_actions_panel' "$SETTINGS"
 grep -Fq 'state.settings.observe.show_connections' "$CANVAS"
-grep -Fq 'state.settings.observe.expand_in_place' "$CANVAS"
+grep -Fq 'state.settings.observe.progressive_tree' "$CANVAS"
+grep -Fq 'VisualNodeKind::Project | VisualNodeKind::Directory' "$CANVAS"
+grep -Fq 'next_progressive_depth' "$CANVAS"
+grep -Fq 'depth.saturating_sub(1)' crates/observatory-app/src/app/observe/topology.rs
+grep -Fq 'depth_one_shows_only_the_project_root' crates/observatory-app/src/app/observe/topology.rs
 grep -Fq 'node_response.double_clicked()' "$CANVAS"
 grep -Fq 'state.pending_open_file' "$CANVAS"
 ! grep -Rqs 'Button::new.*\.wrap()' crates/observatory-app/src/app/observe
+
+grep -Fq 'pub fn full_width_button' crates/observatory-app/src/widgets.rs
+grep -Fq 'widgets::full_width_button(ui, "Open in editor")' "$ACTIONS"
+grep -Fq '.inner_margin(egui::Margin::same(12))' "$OBSERVE"
+grep -Fq 'let right_padding = 12.0_f32;' "$OBSERVE"
+grep -Fq 'let bottom_padding = 12.0_f32;' "$OBSERVE"
+! grep -Fq 'Expand folders in place and keep previous levels visible' "$OBSERVE"
 
 printf 'Observe actions and progressive navigation passed.\n'
