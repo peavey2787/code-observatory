@@ -360,7 +360,7 @@ fn access_card(
             crate::theme::PANEL_ALT
         })
         .stroke(egui::Stroke::new(
-            if selected { 1.5 } else { 1.0 },
+            if selected { 1.5_f32 } else { 1.0_f32 },
             color.gamma_multiply(if selected { 1.0 } else { 0.35 }),
         ))
         .corner_radius(8)

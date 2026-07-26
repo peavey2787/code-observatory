@@ -65,9 +65,3 @@ pub fn empty_state(ui: &mut Ui, title: &str, detail: &str) {
         ui.label(RichText::new(detail).color(MUTED));
     });
 }
-
-pub fn horizontal_rule(ui: &mut Ui) {
-    ui.add_space(5.0);
-    ui.separator();
-    ui.add_space(5.0);
-}

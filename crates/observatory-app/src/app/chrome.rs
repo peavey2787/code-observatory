@@ -40,7 +40,7 @@ impl ObservatoryApp {
                         ui.label(RichText::new("No project open").color(MUTED));
                     }
                     if ui.button("Open project").clicked() {
-                        self.choose_project();
+                        self.open_project_picker(context);
                     }
 
                     if !self.automatic_review_enabled
@@ -155,7 +155,14 @@ impl ObservatoryApp {
             );
             ui.add_space(16.0);
             if ui.button("Choose project folder").clicked() {
-                self.choose_project();
+                self.open_project_picker(ui.ctx());
+            }
+            if self.project_picker.is_open() {
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new("Waiting for the folder browser…").color(MUTED));
+                });
             }
         });
     }

@@ -4,5 +4,6 @@
 
 - `launcher.sh` verifies zero-argument startup, optional path forwarding, paths containing spaces, and fail-fast handling for invalid paths without compiling the GUI.
 - `project-isolation.sh` verifies external per-project state and agent-wrapper path isolation.
+- `startup-responsiveness.sh` ensures the native Linux folder browser cannot block the egui event loop and rejects the warning patterns fixed after the first real launch.
 - `responsive-ui.sh` enforces scrollable application pages, responsive navigation, vertical Observe layering, breadcrumbs, project-specific semantic colors, and manual/automatic review behavior.
 - `observe-workspace.sh` enforces one modular Observe workspace, all three projections, persistent corrections, stable inference identities, correction ordering, and the shared fail-closed project boundary.

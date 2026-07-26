@@ -7,8 +7,11 @@ use observatory_engine::{EngineEvent, start_engine};
 use observatory_guard::{acquire_write_lease, hash_file, initialize_access, set_access};
 use observatory_project_state::load_project_settings;
 
-use super::{EditorState, ObservatoryApp};
-use super::observe::ObserveState;
+use super::{
+    EditorState, ObservatoryApp,
+    observe::ObserveState,
+    project_picker::ProjectPickerEvent,
+};
 
 impl ObservatoryApp {
     pub(super) fn open_project(&mut self, root: PathBuf) {
@@ -141,17 +144,37 @@ impl ObservatoryApp {
         }
     }
 
-    pub(super) fn choose_project(&mut self) {
-        let mut dialog = rfd::FileDialog::new().set_title("Choose a project folder");
-        if let Some(root) = &self.root {
-            dialog = dialog.set_directory(root);
+    pub(super) fn open_project_picker(&mut self, context: &egui::Context) {
+        if self.project_picker.is_open() {
+            self.status = "Project folder browser is already open".to_owned();
+            return;
         }
-        match dialog.pick_folder() {
-            Some(path) => self.open_project(path),
-            None if self.root.is_none() => {
-                self.status = "No project selected. Use Open project when you are ready.".to_owned();
+        match self.project_picker.open(context, self.root.clone()) {
+            Ok(()) => {
+                self.status = "Opening project folder browser…".to_owned();
             }
-            None => {}
+            Err(error) => {
+                self.status = format!("Could not open project folder browser: {error}");
+            }
+        }
+    }
+
+    pub(super) fn poll_project_picker(&mut self) {
+        let Some(event) = self.project_picker.poll() else {
+            return;
+        };
+        match event {
+            ProjectPickerEvent::Selected(path) => self.open_project(path),
+            ProjectPickerEvent::Cancelled if self.root.is_none() => {
+                self.status =
+                    "No project selected. Use Open project when you are ready.".to_owned();
+            }
+            ProjectPickerEvent::Cancelled => {}
+            ProjectPickerEvent::Failed(error) => {
+                self.status = format!(
+                    "Project folder browser failed: {error}. You can also launch with a project path."
+                );
+            }
         }
     }
 

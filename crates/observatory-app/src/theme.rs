@@ -22,7 +22,8 @@ pub fn install(context: &egui::Context) {
     style.visuals.code_bg_color = Color32::from_rgb(16, 19, 24);
     style.visuals.selection.bg_fill = Color32::from_rgb(47, 91, 141);
     style.visuals.widgets.noninteractive.bg_fill = PANEL;
-    style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, Color32::from_rgb(48, 55, 68));
+    style.visuals.widgets.noninteractive.bg_stroke =
+        Stroke::new(1.0_f32, Color32::from_rgb(48, 55, 68));
     style.visuals.widgets.inactive.bg_fill = PANEL_ALT;
     style.visuals.widgets.inactive.weak_bg_fill = PANEL_ALT;
     style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(42, 49, 62);

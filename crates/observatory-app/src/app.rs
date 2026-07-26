@@ -6,6 +6,7 @@ mod impact;
 mod observe;
 mod overview;
 mod project;
+mod project_picker;
 mod review;
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
@@ -16,7 +17,7 @@ use observatory_domain::{FileId, ProjectSnapshot, SymbolId};
 use observatory_engine::EngineHandle;
 use observatory_guard::{AccessState, ProjectWriteLease};
 
-use self::observe::ObserveState;
+use self::{observe::ObserveState, project_picker::ProjectPicker};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum View {
@@ -101,6 +102,7 @@ pub struct ObservatoryApp {
     pub(crate) editor: EditorState,
     prompt_for_project: bool,
     rendered_once: bool,
+    project_picker: ProjectPicker,
 }
 
 impl ObservatoryApp {
@@ -127,6 +129,7 @@ impl ObservatoryApp {
             editor: EditorState::default(),
             prompt_for_project,
             rendered_once: false,
+            project_picker: ProjectPicker::default(),
         };
         if let Some(root) = initial_root {
             app.open_project(root);
@@ -140,6 +143,7 @@ impl ObservatoryApp {
 
 impl eframe::App for ObservatoryApp {
     fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_project_picker();
         self.poll_engine(context);
         self.top_bar(context);
         self.navigation(context);
@@ -186,7 +190,7 @@ impl eframe::App for ObservatoryApp {
         self.rendered_once = true;
         if should_prompt {
             self.prompt_for_project = false;
-            self.choose_project();
+            self.open_project_picker(context);
         }
         context.request_repaint_after(Duration::from_millis(250));
     }

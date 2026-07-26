@@ -50,3 +50,7 @@ The architecture, explicit trust boundaries, project-state isolation, modular Ob
 ### Mathematically sound
 
 Canonical project identity uses SHA-256-derived state keys plus stored root verification. Content-hash preconditions and set-based baseline comparisons have precise semantics. Readability, duplication, complexity, and probabilistic symbol linking remain heuristics and are explicitly labeled as such; they are not formal proofs of correctness or maintainability.
+
+## Startup freeze correction
+
+The native folder browser is isolated from the egui event loop. Linux portal or dialog backend failures can no longer leave the application as a black, unresponsive window: the landing page remains rendered, the window remains closable, and the picker result is polled through a channel. The workspace also denies compiler warnings, and all previously reported implicit `f32` fallback and dead-code warnings were removed.

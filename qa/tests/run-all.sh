@@ -17,6 +17,9 @@ qa/tests/launcher.sh
 section 'Project isolation'
 qa/tests/project-isolation.sh
 
+section 'Startup responsiveness'
+qa/tests/startup-responsiveness.sh
+
 section 'Responsive GUI behavior'
 qa/tests/responsive-ui.sh
 

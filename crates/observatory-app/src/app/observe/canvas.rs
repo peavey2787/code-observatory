@@ -55,7 +55,10 @@ pub(crate) fn show(
             continue;
         };
         let color = confidence_color(edge.confidence);
-        painter.line_segment([*from, *to], Stroke::new(1.5, color.gamma_multiply(0.78)));
+        painter.line_segment(
+            [*from, *to],
+            Stroke::new(1.5_f32, color.gamma_multiply(0.78)),
+        );
         paint_arrow_head(&painter, *from, *to, color.gamma_multiply(0.78));
         let middle = Pos2::new((from.x + to.x) * 0.5, (from.y + to.y) * 0.5);
         if edge.id.is_some() {
@@ -97,7 +100,10 @@ pub(crate) fn show(
         painter.rect_stroke(
             node_rect,
             7.0,
-            Stroke::new(if selected { 2.0 } else { 1.35 }, stroke_color),
+            Stroke::new(
+                if selected { 2.0_f32 } else { 1.35_f32 },
+                stroke_color,
+            ),
             StrokeKind::Inside,
         );
         let icon = match node.kind {
@@ -184,8 +190,14 @@ fn paint_arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color3
     let tip = to - direction * 31.0;
     let perpendicular = Vec2::new(-direction.y, direction.x);
     let back = tip - direction * 9.0;
-    painter.line_segment([tip, back + perpendicular * 5.0], Stroke::new(1.5, color));
-    painter.line_segment([tip, back - perpendicular * 5.0], Stroke::new(1.5, color));
+    painter.line_segment(
+        [tip, back + perpendicular * 5.0],
+        Stroke::new(1.5_f32, color),
+    );
+    painter.line_segment(
+        [tip, back - perpendicular * 5.0],
+        Stroke::new(1.5_f32, color),
+    );
 }
 
 fn node_center(rect: Rect, state: &ObserveState, node: &VisualNode) -> Pos2 {
