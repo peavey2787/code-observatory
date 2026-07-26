@@ -140,11 +140,9 @@ impl ObservatoryApp {
         }
         fs::rename(&source, &destination).map_err(|error| {
             format!(
-                concat!(
-                    "Could not move {} to Observatory Trash: {error}. ",
-                    "The original item was left untouched."
-                ),
-                relative.display()
+                "Could not move {} to Observatory Trash: {}. The original item was left untouched.",
+                relative.display(),
+                error
             )
         })?;
         self.request_scan();
