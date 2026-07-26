@@ -25,8 +25,8 @@ impl ObservatoryApp {
         ui.set_width(panel_width);
 
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Selection actions").size(17.0).strong());
-            if ui.small_button("Hide panel").clicked() {
+            ui.label(RichText::new("Actions").size(17.0).strong());
+            if ui.small_button("Hide actions").clicked() {
                 self.observe.settings.observe.show_actions_panel = false;
                 self.persist_observe_settings(false);
             }
@@ -177,7 +177,10 @@ impl ObservatoryApp {
                 files: files_in_directory(snapshot, path),
             });
         }
-        if widgets::full_width_button(ui, "Copy all text files").clicked() {
+        let copy_all = widgets::full_width_button(ui, "Copy all files as text").on_hover_text(
+            "Combines every observed file. UTF-8 stays unchanged; binary bytes are encoded as hexadecimal text.",
+        );
+        if copy_all.clicked() {
             self.start_clipboard_export(ClipboardRequest::FolderText {
                 directory: path.to_path_buf(),
                 files: files_in_directory(snapshot, path),

@@ -81,6 +81,37 @@ impl Default for ObserveColors {
     }
 }
 
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ObserveVisibility {
+    pub project: bool,
+    pub folders: bool,
+    pub readme: bool,
+    pub git: bool,
+    pub rust: bool,
+    pub other_files: bool,
+    pub containers: bool,
+    pub symbols: bool,
+    pub unresolved: bool,
+}
+
+impl Default for ObserveVisibility {
+    fn default() -> Self {
+        Self {
+            project: true,
+            folders: true,
+            readme: true,
+            git: true,
+            rust: true,
+            other_files: true,
+            containers: true,
+            symbols: true,
+            unresolved: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ObservePreferences {
@@ -90,6 +121,7 @@ pub struct ObservePreferences {
     pub show_connections: bool,
     pub progressive_tree: bool,
     pub show_actions_panel: bool,
+    pub visibility: ObserveVisibility,
     pub colors: ObserveColors,
 }
 
@@ -102,6 +134,7 @@ impl Default for ObservePreferences {
             show_connections: true,
             progressive_tree: false,
             show_actions_panel: true,
+            visibility: ObserveVisibility::default(),
             colors: ObserveColors::default(),
         }
     }
@@ -166,5 +199,6 @@ mod tests {
         assert!(settings.observe.show_connections);
         assert!(!settings.observe.progressive_tree);
         assert!(settings.observe.show_actions_panel);
+        assert_eq!(settings.observe.visibility, ObserveVisibility::default());
     }
 }

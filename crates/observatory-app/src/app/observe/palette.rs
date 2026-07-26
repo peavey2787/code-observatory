@@ -7,6 +7,47 @@ use super::model::{VisualNode, VisualNodeKind};
 use crate::theme::MUTED;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NodeCategory {
+    Project,
+    Folder,
+    Readme,
+    Git,
+    Rust,
+    OtherFile,
+    Container,
+    Symbol,
+    Unresolved,
+}
+
+impl NodeCategory {
+    pub(crate) const ALL: [Self; 9] = [
+        Self::Project,
+        Self::Folder,
+        Self::Readme,
+        Self::Git,
+        Self::Rust,
+        Self::OtherFile,
+        Self::Container,
+        Self::Symbol,
+        Self::Unresolved,
+    ];
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Project => "Project root",
+            Self::Folder => "Folders",
+            Self::Readme => "README files",
+            Self::Git => "Git files",
+            Self::Rust => "Rust and Cargo",
+            Self::OtherFile => "Other files",
+            Self::Container => "Classes and containers",
+            Self::Symbol => "Functions and symbols",
+            Self::Unresolved => "Unresolved references",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PaletteAction {
     None,
     Save,
@@ -29,7 +70,10 @@ pub(crate) fn show_editor(
         .show(context, |ui| {
             ui.label(
                 RichText::new(
-                    "These colors are stored only for the currently open project. Confidence remains visible on links and node badges.",
+                    concat!(
+                        "These colors are stored only for the currently open project. ",
+                        "Confidence remains visible on links and node badges."
+                    ),
                 )
                 .color(MUTED),
             );
@@ -60,37 +104,54 @@ pub(crate) fn show_editor(
 }
 
 pub(crate) fn node_color(node: &VisualNode, colors: &ObserveColors) -> Color32 {
-    let color = match node.kind {
-        VisualNodeKind::Project => colors.project,
-        VisualNodeKind::Directory => node
-            .path
-            .as_deref()
-            .map_or(colors.folder, |path| directory_color(path, colors)),
-        VisualNodeKind::File => node
-            .path
-            .as_deref()
-            .map_or(colors.other_file, |path| file_color(path, colors)),
-        VisualNodeKind::Container => colors.container,
-        VisualNodeKind::Symbol => colors.symbol,
-        VisualNodeKind::Unresolved => colors.unresolved,
+    category_color(node_category(node), colors)
+}
+
+pub(crate) fn category_color(category: NodeCategory, colors: &ObserveColors) -> Color32 {
+    let color = match category {
+        NodeCategory::Project => colors.project,
+        NodeCategory::Folder => colors.folder,
+        NodeCategory::Readme => colors.readme,
+        NodeCategory::Git => colors.git,
+        NodeCategory::Rust => colors.rust,
+        NodeCategory::OtherFile => colors.other_file,
+        NodeCategory::Container => colors.container,
+        NodeCategory::Symbol => colors.symbol,
+        NodeCategory::Unresolved => colors.unresolved,
     };
     Color32::from_rgb(color.red, color.green, color.blue)
 }
 
-fn directory_color(path: &Path, colors: &ObserveColors) -> RgbColor {
-    if path.components().any(|component| {
-        component
-            .as_os_str()
-            .to_str()
-            .is_some_and(|name| name.eq_ignore_ascii_case(".github") || name.eq_ignore_ascii_case(".git"))
-    }) {
-        colors.git
-    } else {
-        colors.folder
+pub(crate) fn node_category(node: &VisualNode) -> NodeCategory {
+    match node.kind {
+        VisualNodeKind::Project => NodeCategory::Project,
+        VisualNodeKind::Directory => node
+            .path
+            .as_deref()
+            .map_or(NodeCategory::Folder, directory_category),
+        VisualNodeKind::File => node
+            .path
+            .as_deref()
+            .map_or(NodeCategory::OtherFile, file_category),
+        VisualNodeKind::Container => NodeCategory::Container,
+        VisualNodeKind::Symbol => NodeCategory::Symbol,
+        VisualNodeKind::Unresolved => NodeCategory::Unresolved,
     }
 }
 
-fn file_color(path: &Path, colors: &ObserveColors) -> RgbColor {
+fn directory_category(path: &Path) -> NodeCategory {
+    if path.components().any(|component| {
+        component.as_os_str().to_str().is_some_and(|name| {
+            name.eq_ignore_ascii_case(".github") || name.eq_ignore_ascii_case(".git")
+        })
+    }) {
+        NodeCategory::Git
+    } else {
+        NodeCategory::Folder
+    }
+}
+
+fn file_category(path: &Path) -> NodeCategory {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
@@ -102,14 +163,18 @@ fn file_color(path: &Path, colors: &ObserveColors) -> RgbColor {
         .map(str::to_ascii_lowercase)
         .collect::<Vec<_>>();
 
-    if matches!(name.as_str(), "readme" | "readme.md" | "readme.txt" | "readme.rst") {
-        colors.readme
-    } else if name.starts_with(".git") || components.iter().any(|component| component == ".github") {
-        colors.git
+    if name.starts_with(".git") || components.iter().any(|component| component == ".github")
+    {
+        NodeCategory::Git
+    } else if matches!(
+        name.as_str(),
+        "readme" | "readme.md" | "readme.txt" | "readme.rst"
+    ) {
+        NodeCategory::Readme
     } else if is_rust_file(&name) {
-        colors.rust
+        NodeCategory::Rust
     } else {
-        colors.other_file
+        NodeCategory::OtherFile
     }
 }
 
@@ -151,24 +216,25 @@ fn color_row(ui: &mut egui::Ui, label: &str, color: &mut RgbColor) {
 mod tests {
     use std::path::Path;
 
-    use observatory_project_state::ObserveColors;
-
-    use super::file_color;
+    use super::{NodeCategory, file_category};
 
     #[test]
     fn file_categories_are_distinct_and_predictable() {
-        let colors = ObserveColors::default();
-        assert_eq!(file_color(Path::new("README.md"), &colors), colors.readme);
-        assert_eq!(file_color(Path::new(".gitignore"), &colors), colors.git);
+        assert_eq!(file_category(Path::new("README.md")), NodeCategory::Readme);
+        assert_eq!(file_category(Path::new(".gitignore")), NodeCategory::Git);
         assert_eq!(
-            file_color(Path::new(".github/workflows/ci.yml"), &colors),
-            colors.git
+            file_category(Path::new(".github/workflows/ci.yml")),
+            NodeCategory::Git
         );
-        assert_eq!(file_color(Path::new("Cargo.toml"), &colors), colors.rust);
-        assert_eq!(file_color(Path::new("src/main.rs"), &colors), colors.rust);
         assert_eq!(
-            file_color(Path::new("docs/spec.md"), &colors),
-            colors.other_file
+            file_category(Path::new(".github/README.md")),
+            NodeCategory::Git
+        );
+        assert_eq!(file_category(Path::new("Cargo.toml")), NodeCategory::Rust);
+        assert_eq!(file_category(Path::new("src/main.rs")), NodeCategory::Rust);
+        assert_eq!(
+            file_category(Path::new("docs/spec.md")),
+            NodeCategory::OtherFile
         );
     }
 }

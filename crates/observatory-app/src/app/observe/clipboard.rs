@@ -89,31 +89,41 @@ fn build_clipboard_text(root: &Path, request: ClipboardRequest) -> Result<Clipbo
         ClipboardRequest::FolderText { directory, files } => {
             let mut output = String::new();
             let mut copied = 0_usize;
-            let mut omitted = 0_usize;
+            let mut binary = 0_usize;
             for relative in sorted_descendants(&directory, files) {
                 let path = checked_existing_path(&canonical_root, &relative)?;
-                match fs::read_to_string(path) {
+                let bytes = fs::read(&path).map_err(|error| {
+                    format!("Could not read {}: {error}", relative.display())
+                })?;
+                append_limited(
+                    &mut output,
+                    &format!("\n===== {} =====\n", relative.display()),
+                )?;
+                match String::from_utf8(bytes) {
                     Ok(text) => {
-                        append_limited(
-                            &mut output,
-                            &format!("\n===== {} =====\n", relative.display()),
-                        )?;
                         append_limited(&mut output, &text)?;
                         if !text.ends_with('\n') {
                             append_limited(&mut output, "\n")?;
                         }
-                        copied += 1;
                     }
-                    Err(_) => omitted += 1,
+                    Err(error) => {
+                        binary += 1;
+                        append_limited(
+                            &mut output,
+                            "[binary content encoded as hexadecimal]\n",
+                        )?;
+                        append_hex_limited(&mut output, error.as_bytes())?;
+                    }
                 }
+                copied += 1;
             }
             if copied == 0 {
-                return Err("No UTF-8 text files were available in this folder.".to_owned());
+                return Err("This folder does not contain any files to copy.".to_owned());
             }
             Ok(ClipboardResult {
                 text: output,
                 message: format!(
-                    "Copied {copied} text files from {}. {omitted} non-text or unreadable files were omitted.",
+                    "Copied all {copied} files from {} as text. {binary} binary files were encoded as hexadecimal.",
                     display_directory(&directory),
                 ),
             })
@@ -183,6 +193,19 @@ fn append_limited(output: &mut String, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+
+fn append_hex_limited(output: &mut String, bytes: &[u8]) -> Result<(), String> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let encoded_length = bytes.len().saturating_mul(2).saturating_add(1);
+    enforce_limit(output.len().saturating_add(encoded_length))?;
+    for byte in bytes {
+        output.push(char::from(HEX[(byte >> 4) as usize]));
+        output.push(char::from(HEX[(byte & 0x0f) as usize]));
+    }
+    output.push('\n');
+    Ok(())
+}
+
 fn enforce_limit(bytes: usize) -> Result<(), String> {
     if bytes > MAX_CLIPBOARD_BYTES {
         return Err(format!(
@@ -198,5 +221,17 @@ fn display_directory(path: &Path) -> String {
         "the project root".to_owned()
     } else {
         path.display().to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::append_hex_limited;
+
+    #[test]
+    fn binary_files_receive_a_lossless_text_representation() {
+        let mut output = String::new();
+        append_hex_limited(&mut output, &[0x00, 0x7f, 0x80, 0xff]).expect("encode bytes");
+        assert_eq!(output, "007f80ff\n");
     }
 }

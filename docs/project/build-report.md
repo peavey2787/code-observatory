@@ -11,13 +11,13 @@ This repository contains a functional application baseline rather than screensho
 - all Observatory-owned state moved outside the inspected repository into an XDG-compatible per-project state directory;
 - crawler, Git status, Git diff, temporal history, impact, watcher filtering, and GUI snapshot acceptance independently enforce project isolation;
 - one modular Observe workspace provides the repository-mapping experience without a redundant list-only surface;
-- Observe provides responsive top-to-bottom physical topology, symbol containment, and dependency projections with pan, zoom, search, depth control, breadcrumbs, progressive tree navigation, optional connecting lines, a padded, hideable Selection actions panel with full-width controls, and project-specific color customization;
+- Observe provides responsive top-to-bottom physical topology, symbol containment, and dependency projections with pan, zoom, search, depth control, breadcrumbs, progressive tree navigation, optional connecting lines, a pinned Actions section, project-specific color customization and category filters, wrapped variable-height nodes, and bordered depth bands whose nodes wrap into viewport-sized rows;
 - inferred references expose numeric confidence and can be retargeted, suppressed, or reclassified by the user;
 - user corrections and Observe defaults persist per project, use line-movement-resistant identities, and are applied before impact calculation;
 - a pre-analysis and final fail-closed boundary prevents mixed records from ever being published as a snapshot;
 - safe-write scratch files use a reserved namespace excluded from crawling, Git, watcher events, and impact;
 - automatic review is configurable in Guardrails; Live remains visible during scans, the spinner is adjacent to it, and Review now appears only in manual mode;
-- ordinary pages use width-constrained vertical scrolling, dashboard and access cards stack into responsive grids, the editor and diff provide two-axis scrolling, narrow Observe layouts stack the canvas and Selection actions panel, and navigation can be collapsed or resized;
+- ordinary pages use width-constrained vertical scrolling, dashboard and access cards stack into responsive grids, the editor and diff provide two-axis scrolling, desktop Observe layouts place filters beside actions above breadcrumbs and the graph, narrow Observe layouts stack collapsible sections, and navigation can be collapsed or resized;
 - file and folder selections expose editor navigation, asynchronous clipboard exports, reveal/path actions, create/rename/cut/paste operations, external trash, immediate undo without overwriting existing paths, and visible-terminal execution for validated in-project `.sh` files;
 - repository policy now rejects Rust files above 500 lines and directories with more than 20 direct files, forcing SRP-oriented refactoring instead of accepting oversized modules.
 

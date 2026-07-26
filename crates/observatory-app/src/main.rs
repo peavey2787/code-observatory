@@ -43,7 +43,7 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title("Code Observatory")
             .with_inner_size([1320.0, 860.0])
-            .with_min_inner_size([720.0, 520.0]),
+            .with_min_inner_size([420.0, 520.0]),
         ..eframe::NativeOptions::default()
     };
     eframe::run_native(

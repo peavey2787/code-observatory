@@ -63,7 +63,7 @@ Periodic reconciliation protects against missed watcher events. High-churn gener
 
 ## Observe rendering
 
-Observe rendering is split by responsibility:
+Observe rendering is split by responsibility. The workspace composes four explicit responsive sections—filters/settings, actions, breadcrumbs, and graph—and keeps graph geometry separate from painting:
 
 - topology projection builds exact folder/file containment in vertical depth layers;
 - symbol projection builds Tree-sitter containment plus bounded incoming, outgoing, and unresolved reference neighborhoods for the selected file;
