@@ -3,7 +3,13 @@
 ## Build and run
 
 ```bash
-cargo run -p code-observatory-app -- /path/to/project
+./scripts/run-linux.sh
+```
+
+With no argument, the GUI opens a native folder browser. A startup path is optional:
+
+```bash
+./scripts/run-linux.sh /path/to/project
 ```
 
 ## Component rules

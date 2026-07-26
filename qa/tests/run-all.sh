@@ -11,6 +11,9 @@ section() {
 section 'Repository policy'
 python3 qa/tools/policy-check.py
 
+section 'Launcher behavior'
+qa/tests/launcher.sh
+
 section 'Formatting'
 cargo fmt --all --check
 

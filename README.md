@@ -20,16 +20,27 @@ Code Observatory is a Rust desktop application for understanding and governing a
 ## Start
 
 ```bash
-./scripts/run-linux.sh /path/to/project
+./scripts/run-linux.sh
 ```
 
-Or:
+The application opens a native folder browser after its window appears. Choosing a startup project on the command line is optional:
 
 ```bash
-cargo run --release -p code-observatory-app -- /path/to/project
+./scripts/run-linux.sh /path/to/project
+# or
+./scripts/run-linux.sh --project /path/to/project
 ```
 
-The first scan creates project-local state under `.observatory/`. Source files are only read during analysis. Code Observatory never keeps project source files open between reads.
+The equivalent Cargo commands are:
+
+```bash
+cargo run --release -p code-observatory-app
+cargo run --release -p code-observatory-app -- /path/to/project
+# or
+cargo run --release -p code-observatory-app -- --project /path/to/project
+```
+
+The workspace requires Rust 1.88 or newer, uses Cargo resolver 3 for Rust-aware dependency selection, and pins Rust 1.97.1 for reproducible local runs. `rustup` selects that toolchain automatically from `rust-toolchain.toml`. The first scan creates project-local state under `.observatory/`. Source files are only read during analysis. Code Observatory never keeps project source files open between reads.
 
 ## Agent access boundary
 

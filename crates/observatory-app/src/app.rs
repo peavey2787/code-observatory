@@ -91,10 +91,13 @@ pub struct ObservatoryApp {
     pub(crate) scanning: bool,
     pub(crate) status: String,
     pub(crate) editor: EditorState,
+    prompt_for_project: bool,
+    rendered_once: bool,
 }
 
 impl ObservatoryApp {
     pub fn new(initial_root: Option<PathBuf>) -> Self {
+        let prompt_for_project = initial_root.is_none();
         let mut app = Self {
             root: None,
             engine: None,
@@ -110,17 +113,37 @@ impl ObservatoryApp {
             guardrails_dirty: false,
             basic_config_hash: None,
             scanning: false,
-            status: "Open a project to begin".to_owned(),
+            status: "Choose a project folder to begin".to_owned(),
             editor: EditorState::default(),
+            prompt_for_project,
+            rendered_once: false,
         };
         if let Some(root) = initial_root {
             app.open_project(root);
+            if app.root.is_none() {
+                app.prompt_for_project = true;
+            }
         }
         app
     }
 
     fn open_project(&mut self, root: PathBuf) {
-        let root = root.canonicalize().unwrap_or(root);
+        if !root.is_dir() {
+            self.status = format!("Project path is not a directory: {}", root.display());
+            return;
+        }
+        let root = match root.canonicalize() {
+            Ok(root) => root,
+            Err(error) => {
+                self.status = format!("Could not open project path {}: {error}", root.display());
+                return;
+            }
+        };
+        if self.root.as_ref() == Some(&root) {
+            self.status = "Project is already open; reviewing it again…".to_owned();
+            self.request_scan();
+            return;
+        }
         let config = match load_config(&root) {
             Ok(config) => config,
             Err(error) => {
@@ -207,8 +230,16 @@ impl ObservatoryApp {
     }
 
     fn choose_project(&mut self) {
-        if let Some(path) = rfd::FileDialog::new().set_title("Open a codebase").pick_folder() {
-            self.open_project(path);
+        let mut dialog = rfd::FileDialog::new().set_title("Choose a project folder");
+        if let Some(root) = &self.root {
+            dialog = dialog.set_directory(root);
+        }
+        match dialog.pick_folder() {
+            Some(path) => self.open_project(path),
+            None if self.root.is_none() => {
+                self.status = "No project selected. Use Open project when you are ready.".to_owned();
+            }
+            None => {}
         }
     }
 
@@ -406,6 +437,26 @@ impl eframe::App for ObservatoryApp {
                 View::Editor => self.editor_view(ui),
             }
         });
+
+        let should_prompt = self.prompt_for_project && self.rendered_once && self.root.is_none();
+        self.rendered_once = true;
+        if should_prompt {
+            self.prompt_for_project = false;
+            self.choose_project();
+        }
         context.request_repaint_after(Duration::from_millis(250));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ObservatoryApp;
+
+    #[test]
+    fn no_startup_project_requests_folder_picker() {
+        let app = ObservatoryApp::new(None);
+        assert!(app.prompt_for_project);
+        assert!(!app.rendered_once);
+        assert!(app.root.is_none());
     }
 }
