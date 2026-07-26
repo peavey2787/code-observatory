@@ -44,16 +44,15 @@ impl ObservatoryApp {
             }
             ui.add_space(14.0);
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Filter");
             ui.add(egui::TextEdit::singleline(&mut self.alert_search).hint_text("title, message, or path…").desired_width(340.0));
             ui.label(RichText::new(format!("{} active", snapshot.alerts.len())).color(MUTED));
         });
         ui.add_space(10.0);
         let query = self.alert_search.to_ascii_lowercase();
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            let mut shown = 0;
-            for alert in snapshot.alerts.iter().filter(|alert| {
+        let mut shown = 0;
+        for alert in snapshot.alerts.iter().filter(|alert| {
                 query.is_empty()
                     || alert.title.to_ascii_lowercase().contains(&query)
                     || alert.message.to_ascii_lowercase().contains(&query)
@@ -79,9 +78,8 @@ impl ObservatoryApp {
                 });
                 ui.add_space(7.0);
             }
-            if shown == 0 {
-                widgets::empty_state(ui, "No matching alerts", "The current review queue has no items matching this filter.");
-            }
-        });
+        if shown == 0 {
+            widgets::empty_state(ui, "No matching alerts", "The current review queue has no items matching this filter.");
+        }
     }
 }

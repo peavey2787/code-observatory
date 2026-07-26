@@ -46,7 +46,7 @@ pub(crate) fn build(
             .to_owned(),
         detail: file.relative_path.display().to_string(),
         x: 0.0,
-        y: 0.0,
+        y: 108.0,
         kind: VisualNodeKind::File,
         confidence: Confidence::Exact,
         path: Some(file.relative_path.clone()),
@@ -81,8 +81,8 @@ pub(crate) fn build(
         graph.nodes.push(symbol_node(
             snapshot,
             symbol,
-            level as f32 * 270.0,
-            *index as f32 * 82.0,
+            *index as f32 * 250.0,
+            (level + 1) as f32 * 108.0,
         ));
         node_ids.insert(node_id.clone());
         *index += 1;
@@ -97,7 +97,8 @@ pub(crate) fn build(
         });
     }
 
-    let mut placement = PlacementCounters::default();
+    let local_bottom_y = (local_level_counts.keys().copied().max().unwrap_or(1) + 3) as f32 * 108.0;
+    let mut placement = PlacementCounters::new(local_bottom_y);
     for edge in snapshot
         .references
         .iter()
@@ -133,7 +134,7 @@ pub(crate) fn build(
                 &mut node_ids,
                 &edge.source_file,
                 true,
-                &mut placement.incoming,
+                &mut placement,
             )
         };
 
@@ -154,7 +155,7 @@ pub(crate) fn build(
                 &mut node_ids,
                 target_file,
                 false,
-                &mut placement.outgoing,
+                &mut placement,
             ))
         } else if placement.unresolved < 40 {
             let node_id = format!("unresolved:{}", edge.id);
@@ -163,8 +164,8 @@ pub(crate) fn build(
                     id: node_id.clone(),
                     label: format!("? {}", edge.referenced_name),
                     detail: format!("unresolved at line {}", edge.line),
-                    x: 810.0,
-                    y: placement.outgoing as f32 * 82.0,
+                    x: placement.outgoing as f32 * 250.0,
+                    y: placement.outgoing_y,
                     kind: VisualNodeKind::Unresolved,
                     confidence: edge.confidence,
                     path: None,
@@ -269,11 +270,22 @@ fn containment_level(
     level
 }
 
-#[derive(Default)]
 struct PlacementCounters {
     incoming: usize,
     outgoing: usize,
     unresolved: usize,
+    outgoing_y: f32,
+}
+
+impl PlacementCounters {
+    const fn new(outgoing_y: f32) -> Self {
+        Self {
+            incoming: 0,
+            outgoing: 0,
+            unresolved: 0,
+            outgoing_y,
+        }
+    }
 }
 
 fn ensure_symbol_node(
@@ -291,13 +303,13 @@ fn ensure_symbol_node(
     }
     if let Some(symbol) = snapshot.symbols.iter().find(|symbol| symbol.id == symbol_id) {
         let (x, y) = if external && incoming {
-            let y = placement.incoming as f32 * 82.0;
+            let x = placement.incoming as f32 * 250.0;
             placement.incoming += 1;
-            (-270.0, y)
+            (x, 0.0)
         } else {
-            let y = placement.outgoing as f32 * 82.0;
+            let x = placement.outgoing as f32 * 250.0;
             placement.outgoing += 1;
-            (if external { 810.0 } else { 540.0 }, y)
+            (x, placement.outgoing_y)
         };
         graph.nodes.push(symbol_node(snapshot, symbol, x, y));
     }
@@ -310,7 +322,7 @@ fn ensure_file_node(
     node_ids: &mut HashSet<String>,
     file_id: &str,
     incoming: bool,
-    index: &mut usize,
+    placement: &mut PlacementCounters,
 ) -> String {
     let node_id = format!("file:{file_id}");
     if !node_ids.insert(node_id.clone()) {
@@ -326,15 +338,23 @@ fn ensure_file_node(
                 .unwrap_or("file")
                 .to_owned(),
             detail: file.relative_path.display().to_string(),
-            x: if incoming { -270.0 } else { 810.0 },
-            y: *index as f32 * 82.0,
+            x: if incoming {
+                placement.incoming as f32 * 250.0
+            } else {
+                placement.outgoing as f32 * 250.0
+            },
+            y: if incoming { 0.0 } else { placement.outgoing_y },
             kind: VisualNodeKind::File,
             confidence: Confidence::Exact,
             path: Some(file.relative_path.clone()),
             file_id: Some(file.id.clone()),
             symbol_id: None,
         });
-        *index += 1;
+        if incoming {
+            placement.incoming += 1;
+        } else {
+            placement.outgoing += 1;
+        }
     }
     node_id
 }

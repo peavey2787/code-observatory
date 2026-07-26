@@ -26,12 +26,68 @@ impl ObserveViewKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RgbColor {
+    pub red: u8,
+    pub green: u8,
+    pub blue: u8,
+}
+
+impl RgbColor {
+    #[must_use]
+    pub const fn new(red: u8, green: u8, blue: u8) -> Self {
+        Self { red, green, blue }
+    }
+
+    #[must_use]
+    pub const fn components(self) -> [u8; 3] {
+        [self.red, self.green, self.blue]
+    }
+
+    pub fn set_components(&mut self, components: [u8; 3]) {
+        self.red = components[0];
+        self.green = components[1];
+        self.blue = components[2];
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ObserveColors {
+    pub project: RgbColor,
+    pub folder: RgbColor,
+    pub readme: RgbColor,
+    pub git: RgbColor,
+    pub rust: RgbColor,
+    pub other_file: RgbColor,
+    pub container: RgbColor,
+    pub symbol: RgbColor,
+    pub unresolved: RgbColor,
+}
+
+impl Default for ObserveColors {
+    fn default() -> Self {
+        Self {
+            project: RgbColor::new(91, 168, 255),
+            folder: RgbColor::new(220, 174, 92),
+            readme: RgbColor::new(92, 201, 151),
+            git: RgbColor::new(238, 111, 119),
+            rust: RgbColor::new(222, 123, 74),
+            other_file: RgbColor::new(145, 155, 173),
+            container: RgbColor::new(177, 140, 255),
+            symbol: RgbColor::new(92, 201, 151),
+            unresolved: RgbColor::new(235, 179, 91),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ObservePreferences {
     pub view: ObserveViewKind,
     pub depth: usize,
     pub show_low_confidence: bool,
+    pub colors: ObserveColors,
 }
 
 impl Default for ObservePreferences {
@@ -40,6 +96,7 @@ impl Default for ObservePreferences {
             view: ObserveViewKind::Topology,
             depth: 3,
             show_low_confidence: true,
+            colors: ObserveColors::default(),
         }
     }
 }
@@ -83,4 +140,19 @@ pub fn save_project_settings(root: &Path, settings: &ProjectSettings) -> Result<
     file.sync_all()?;
     fs::rename(&temporary, &paths.settings)
         .with_context(|| format!("replace {}", paths.settings.display()))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_project_settings_receive_default_observe_colors() {
+        let settings: ProjectSettings = serde_json::from_str(
+            r#"{"observe":{"view":"topology","depth":2,"show_low_confidence":true},"reference_corrections":[]}"#,
+        )
+        .expect("deserialize settings");
+        assert_eq!(settings.observe.colors, ObserveColors::default());
+    }
 }

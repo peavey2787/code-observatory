@@ -23,16 +23,14 @@ impl ObservatoryApp {
             widgets::metric_card(ui, "Tests", snapshot.affected.tests.len(), "likely validation surface");
         });
         ui.add_space(16.0);
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            impact_group(ui, "Public API surface", &snapshot.affected.public_apis);
-            impact_group(ui, "Changed behavior", &snapshot.affected.behaviors);
-            impact_group(ui, "Dependent callers", &snapshot.affected.callers);
-            impact_group(ui, "Tests to run", &snapshot.affected.tests);
-            widgets::section_title(ui, "Changed files");
-            for path in &snapshot.affected.changed_files {
-                ui.label(RichText::new(path.display().to_string()).monospace());
-            }
-        });
+        impact_group(ui, "Public API surface", &snapshot.affected.public_apis);
+        impact_group(ui, "Changed behavior", &snapshot.affected.behaviors);
+        impact_group(ui, "Dependent callers", &snapshot.affected.callers);
+        impact_group(ui, "Tests to run", &snapshot.affected.tests);
+        widgets::section_title(ui, "Changed files");
+        for path in &snapshot.affected.changed_files {
+            ui.label(RichText::new(path.display().to_string()).monospace());
+        }
     }
 }
 
@@ -45,7 +43,7 @@ fn impact_group(ui: &mut egui::Ui, title: &str, items: &[ImpactItem]) {
     }
     for item in items {
         egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 widgets::confidence_badge(ui, item.confidence);
                 ui.vertical(|ui| {
                     let title = item.symbol.as_ref().map_or_else(

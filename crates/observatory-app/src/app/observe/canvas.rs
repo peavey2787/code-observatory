@@ -1,12 +1,22 @@
 use std::collections::HashMap;
 
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use observatory_project_state::ObserveColors;
 
-use super::model::{ObserveSelection, ObserveState, VisualGraph, VisualNode, VisualNodeKind};
-use crate::theme::{ACCENT, GOOD, MUTED, PANEL_ALT, WARNING};
+use super::{
+    model::{ObserveSelection, ObserveState, VisualGraph, VisualNode, VisualNodeKind},
+    palette,
+};
+use crate::theme::{ACCENT, GOOD, MUTED, WARNING};
 
-pub(crate) fn show(ui: &mut egui::Ui, graph: &VisualGraph, state: &mut ObserveState) {
-    let size = ui.available_size().max(Vec2::new(320.0, 320.0));
+pub(crate) fn show(
+    ui: &mut egui::Ui,
+    graph: &VisualGraph,
+    state: &mut ObserveState,
+    colors: &ObserveColors,
+) {
+    let available = ui.available_size();
+    let size = Vec2::new(available.x.max(1.0), available.y.max(1.0));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 8.0, Color32::from_rgb(16, 19, 24));
@@ -46,6 +56,7 @@ pub(crate) fn show(ui: &mut egui::Ui, graph: &VisualGraph, state: &mut ObserveSt
         };
         let color = confidence_color(edge.confidence);
         painter.line_segment([*from, *to], Stroke::new(1.5, color.gamma_multiply(0.78)));
+        paint_arrow_head(&painter, *from, *to, color.gamma_multiply(0.78));
         let middle = Pos2::new((from.x + to.x) * 0.5, (from.y + to.y) * 0.5);
         if edge.id.is_some() {
             painter.text(
@@ -76,24 +87,17 @@ pub(crate) fn show(ui: &mut egui::Ui, graph: &VisualGraph, state: &mut ObserveSt
             continue;
         };
         let width = 206.0 * state.zoom;
-        let height = 58.0 * state.zoom;
+        let height = 62.0 * state.zoom;
         let node_rect = Rect::from_center_size(center, Vec2::new(width, height));
         let selected = selection_matches(state.selection.as_ref(), node);
-        let fill = if selected {
-            ACCENT.gamma_multiply(0.22)
-        } else {
-            PANEL_ALT
-        };
-        let stroke_color = if selected {
-            ACCENT
-        } else {
-            confidence_color(node.confidence).gamma_multiply(0.55)
-        };
+        let category_color = palette::node_color(node, colors);
+        let fill = category_color.gamma_multiply(if selected { 0.30 } else { 0.17 });
+        let stroke_color = if selected { Color32::WHITE } else { category_color };
         painter.rect_filled(node_rect, 7.0, fill);
         painter.rect_stroke(
             node_rect,
             7.0,
-            Stroke::new(if selected { 2.0 } else { 1.0 }, stroke_color),
+            Stroke::new(if selected { 2.0 } else { 1.35 }, stroke_color),
             StrokeKind::Inside,
         );
         let icon = match node.kind {
@@ -106,18 +110,31 @@ pub(crate) fn show(ui: &mut egui::Ui, graph: &VisualGraph, state: &mut ObserveSt
         };
         let text_scale = state.zoom.clamp(0.72, 1.25);
         painter.text(
-            Pos2::new(node_rect.left() + 10.0 * state.zoom, node_rect.center().y - 9.0 * state.zoom),
+            Pos2::new(
+                node_rect.left() + 10.0 * state.zoom,
+                node_rect.center().y - 10.0 * state.zoom,
+            ),
             Align2::LEFT_CENTER,
             format!("{icon}  {}", truncate(&node.label, 28)),
             FontId::proportional(13.0 * text_scale),
             Color32::WHITE,
         );
         painter.text(
-            Pos2::new(node_rect.left() + 10.0 * state.zoom, node_rect.center().y + 11.0 * state.zoom),
+            Pos2::new(
+                node_rect.left() + 10.0 * state.zoom,
+                node_rect.center().y + 11.0 * state.zoom,
+            ),
             Align2::LEFT_CENTER,
-            truncate(&node.detail, 34),
+            truncate(&node.detail, 31),
             FontId::proportional(10.5 * text_scale),
             MUTED,
+        );
+        painter.text(
+            node_rect.right_bottom() - Vec2::new(7.0, 5.0),
+            Align2::RIGHT_BOTTOM,
+            format!("{:.0}%", node.confidence.score() * 100.0),
+            FontId::proportional(9.5 * text_scale),
+            confidence_color(node.confidence),
         );
 
         let node_response = ui.interact(
@@ -158,6 +175,19 @@ pub(crate) fn show(ui: &mut egui::Ui, graph: &VisualGraph, state: &mut ObserveSt
     );
 }
 
+fn paint_arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32) {
+    let direction = to - from;
+    if direction.length_sq() <= f32::EPSILON {
+        return;
+    }
+    let direction = direction.normalized();
+    let tip = to - direction * 31.0;
+    let perpendicular = Vec2::new(-direction.y, direction.x);
+    let back = tip - direction * 9.0;
+    painter.line_segment([tip, back + perpendicular * 5.0], Stroke::new(1.5, color));
+    painter.line_segment([tip, back - perpendicular * 5.0], Stroke::new(1.5, color));
+}
+
 fn node_center(rect: Rect, state: &ObserveState, node: &VisualNode) -> Pos2 {
     rect.min + state.pan + Vec2::new(node.x, node.y) * state.zoom
 }
@@ -176,9 +206,7 @@ fn selection_matches(selection: Option<&ObserveSelection>, node: &VisualNode) ->
         Some(ObserveSelection::Directory(path)) => node.path.as_ref() == Some(path),
         Some(ObserveSelection::File(id)) => node.file_id.as_ref() == Some(id),
         Some(ObserveSelection::Symbol(id)) => node.symbol_id.as_ref() == Some(id),
-        Some(ObserveSelection::UnresolvedReference(id)) => {
-            node.id == format!("unresolved:{id}")
-        }
+        Some(ObserveSelection::UnresolvedReference(id)) => node.id == format!("unresolved:{id}"),
         Some(ObserveSelection::Reference(_)) | None => false,
     }
 }
@@ -210,13 +238,13 @@ fn fit_graph(rect: Rect, graph: &VisualGraph, state: &mut ObserveState) {
     };
     let mut min_x = first.x - 103.0;
     let mut max_x = first.x + 103.0;
-    let mut min_y = first.y - 29.0;
-    let mut max_y = first.y + 29.0;
+    let mut min_y = first.y - 31.0;
+    let mut max_y = first.y + 31.0;
     for node in graph.nodes.iter().skip(1) {
         min_x = min_x.min(node.x - 103.0);
         max_x = max_x.max(node.x + 103.0);
-        min_y = min_y.min(node.y - 29.0);
-        max_y = max_y.max(node.y + 29.0);
+        min_y = min_y.min(node.y - 31.0);
+        max_y = max_y.max(node.y + 31.0);
     }
     let margin = 28.0;
     let graph_width = (max_x - min_x).max(1.0);
@@ -224,8 +252,5 @@ fn fit_graph(rect: Rect, graph: &VisualGraph, state: &mut ObserveState) {
     let zoom_x = (rect.width() - margin * 2.0) / graph_width;
     let zoom_y = (rect.height() - margin * 2.0) / graph_height;
     state.zoom = zoom_x.min(zoom_y).clamp(0.45, 1.35);
-    state.pan = Vec2::new(
-        margin - min_x * state.zoom,
-        margin - min_y * state.zoom,
-    );
+    state.pan = Vec2::new(margin - min_x * state.zoom, margin - min_y * state.zoom);
 }

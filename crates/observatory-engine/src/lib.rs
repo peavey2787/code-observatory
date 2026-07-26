@@ -88,7 +88,7 @@ fn worker(root: PathBuf, command_rx: Receiver<EngineCommand>, event_tx: Sender<E
             },
             recv(watch_rx) -> event => {
                 if let Ok(event) = event {
-                    if should_review(&root, &event) {
+                    if automatic_review_enabled(&root) && should_review(&root, &event) {
                         let debounce = load_config(&root)
                             .map(|config| config.basic.watch_debounce_ms)
                             .unwrap_or(650);
@@ -98,9 +98,19 @@ fn worker(root: PathBuf, command_rx: Receiver<EngineCommand>, event_tx: Sender<E
                     }
                 }
             },
-            recv(periodic) -> _ => review(&root, &event_tx),
+            recv(periodic) -> _ => {
+                if automatic_review_enabled(&root) {
+                    review(&root, &event_tx);
+                }
+            },
         }
     }
+}
+
+fn automatic_review_enabled(root: &Path) -> bool {
+    load_config(root)
+        .map(|config| config.basic.automatic_review)
+        .unwrap_or(true)
 }
 
 fn create_watcher(watch_tx: Sender<Event>) -> notify::Result<RecommendedWatcher> {

@@ -9,13 +9,16 @@ cd "$ROOT_DIR"
   crates/observatory-app/src README.md docs/spec
 
 grep -Fq 'Self::Observe' crates/observatory-app/src/app.rs
-for module in topology symbols dependencies canvas inspector model; do
+for module in topology symbols dependencies canvas inspector model breadcrumbs palette; do
   [[ -f "crates/observatory-app/src/app/observe/$module.rs" ]]
 done
 
 grep -Fq 'ObserveViewKind::Topology' crates/observatory-app/src/app/observe/mod.rs
 grep -Fq 'ObserveViewKind::Symbols' crates/observatory-app/src/app/observe/mod.rs
 grep -Fq 'ObserveViewKind::Dependencies' crates/observatory-app/src/app/observe/mod.rs
+grep -Fq 'breadcrumbs::show' crates/observatory-app/src/app/observe/mod.rs
+grep -Fq 'Customize colors' crates/observatory-app/src/app/observe/mod.rs
+grep -Fq 'ObserveColors' crates/observatory-project-state/src/settings.rs
 grep -Fq 'id: Some(edge.id.clone())' crates/observatory-app/src/app/observe/symbols.rs
 grep -Fq 'id: Some(edge.id.clone())' crates/observatory-app/src/app/observe/dependencies.rs
 

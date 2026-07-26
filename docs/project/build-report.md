@@ -11,11 +11,13 @@ This repository contains a functional application baseline rather than screensho
 - all Observatory-owned state moved outside the inspected repository into an XDG-compatible per-project state directory;
 - crawler, Git status, Git diff, temporal history, impact, watcher filtering, and GUI snapshot acceptance independently enforce project isolation;
 - one modular Observe workspace provides the repository-mapping experience without a redundant list-only surface;
-- Observe provides physical topology, symbol containment, and dependency projections with pan, zoom, search, depth control, and an inspector;
+- Observe provides responsive top-to-bottom physical topology, symbol containment, and dependency projections with pan, zoom, search, depth control, breadcrumbs, an inspector, and project-specific color customization;
 - inferred references expose numeric confidence and can be retargeted, suppressed, or reclassified by the user;
 - user corrections and Observe defaults persist per project, use line-movement-resistant identities, and are applied before impact calculation;
 - a pre-analysis and final fail-closed boundary prevents mixed records from ever being published as a snapshot;
 - safe-write scratch files use a reserved namespace excluded from crawling, Git, watcher events, and impact;
+- automatic review is configurable in Guardrails; Live remains visible during scans, the spinner is adjacent to it, and Review now appears only in manual mode;
+- ordinary pages scroll vertically, narrow Observe layouts stack the canvas and inspector, and navigation can be collapsed or resized;
 - repository policy now rejects Rust files above 500 lines and directories with more than 20 direct files, forcing SRP-oriented refactoring instead of accepting oversized modules.
 
 ## Validation performed in the packaging environment
@@ -28,7 +30,8 @@ This repository contains a functional application baseline rather than screensho
 - the repository policy script executed successfully;
 - a lexical delimiter scan covered every Rust source and fuzz file;
 - project-isolation checks verified external state, reserved scratch-path exclusion, and fail-closed boundary enforcement;
-- the Observe architecture gate verified all three projections, modular UI separation, correction persistence, correction-before-impact ordering, and shared isolation coverage;
+- the Observe architecture gate verified all three projections, breadcrumbs, semantic colors, vertical graph layering, modular UI separation, correction persistence, correction-before-impact ordering, and shared isolation coverage;
+- the responsive-GUI harness verified scrolling, reduced minimum viewport size, manual/automatic review controls, and non-disabled Review now behavior;
 - the Git repository was initialized, committed, and checked with `git fsck`;
 - ZIP integrity was tested after packaging.
 

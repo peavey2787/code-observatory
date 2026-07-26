@@ -29,7 +29,7 @@ pub fn install(context: &egui::Context) {
     style.visuals.widgets.active.bg_fill = Color32::from_rgb(49, 59, 74);
     style.text_styles.insert(TextStyle::Heading, FontId::new(24.0, FontFamily::Proportional));
     style.text_styles.insert(TextStyle::Name("Section".into()), FontId::new(17.0, FontFamily::Proportional));
-    style.text_styles.insert(TextStyle::Body, FontId::new(14.0, FontFamily::Proportional));
-    style.text_styles.insert(TextStyle::Monospace, FontId::new(13.0, FontFamily::Monospace));
+    style.text_styles.insert(TextStyle::Body, FontId::new(15.0, FontFamily::Proportional));
+    style.text_styles.insert(TextStyle::Monospace, FontId::new(14.0, FontFamily::Monospace));
     context.set_style(style);
 }

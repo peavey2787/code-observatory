@@ -77,38 +77,36 @@ impl ObservatoryApp {
         let Some((path, label, observatory_owned)) = self.editor_target_details(&target) else {
             return;
         };
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(label).monospace().strong());
             let state = if self.editor.dirty {
                 ("modified", WARNING)
             } else {
                 ("unchanged", GOOD)
             };
-            ui.label(RichText::new(state.0).small().strong().color(state.1));
+            ui.label(RichText::new(state.0).strong().color(state.1));
             if observatory_owned {
                 widgets::badge(ui, "project-specific Observatory setting", crate::theme::ACCENT);
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Reload from disk").clicked() {
-                    if self.editor.dirty {
-                        self.editor.message = Some(
-                            "Reload refused while the buffer has unsaved changes. Use Discard and reload."
-                                .to_owned(),
-                        );
-                    } else {
-                        self.load_editor_target(target.clone(), path.clone());
-                    }
-                }
-                if ui.button("Discard and reload").clicked() {
+            if ui.button("Reload from disk").clicked() {
+                if self.editor.dirty {
+                    self.editor.message = Some(
+                        "Reload refused while the buffer has unsaved changes. Use Discard and reload."
+                            .to_owned(),
+                    );
+                } else {
                     self.load_editor_target(target.clone(), path.clone());
                 }
-                if ui
-                    .add_enabled(self.editor.dirty, egui::Button::new("Save atomically"))
-                    .clicked()
-                {
-                    self.save_editor(&path, observatory_owned);
-                }
-            });
+            }
+            if ui.button("Discard and reload").clicked() {
+                self.load_editor_target(target.clone(), path.clone());
+            }
+            if ui
+                .add_enabled(self.editor.dirty, egui::Button::new("Save atomically"))
+                .clicked()
+            {
+                self.save_editor(&path, observatory_owned);
+            }
         });
         if let Some(message) = &self.editor.message {
             ui.add_space(6.0);
@@ -121,8 +119,19 @@ impl ObservatoryApp {
             );
         }
         ui.add_space(8.0);
+        ui.label(
+            RichText::new(
+                "A save aborts rather than overwriting when another process changes the file after it was loaded.",
+            )
+            .color(MUTED),
+        );
+        ui.add_space(6.0);
+        let editor_size = egui::Vec2::new(
+            ui.available_width().max(1.0),
+            ui.available_height().max(1.0),
+        );
         let response = ui.add_sized(
-            ui.available_size(),
+            editor_size,
             egui::TextEdit::multiline(&mut self.editor.buffer)
                 .font(egui::TextStyle::Monospace)
                 .code_editor()
@@ -133,13 +142,6 @@ impl ObservatoryApp {
             self.editor.dirty = true;
             self.editor.message = None;
         }
-        ui.label(
-            RichText::new(
-                "A save aborts rather than overwriting when another process changes the file after it was loaded.",
-            )
-            .small()
-            .color(MUTED),
-        );
     }
 
     fn editor_target_details(&self, target: &EditorTarget) -> Option<(PathBuf, String, bool)> {

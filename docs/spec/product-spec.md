@@ -27,11 +27,11 @@ The user opens any local project. Observatory-owned state is created outside the
 
 The Observe workspace is the primary navigation surface. It provides three switchable views:
 
-- **Files and folders** — exact physical containment with click-to-drill folder focus.
+- **Files and folders** — exact physical containment arranged from top to bottom with click-to-drill folder focus.
 - **Symbols** — classes, interfaces, traits, structures, functions, and methods linked by exact containment plus incoming, outgoing, and unresolved references with confidence labels.
 - **Dependencies** — file and reference neighborhoods with pan, zoom, depth control, unresolved targets, and visible confidence scores.
 
-Selecting a node or link opens an inspector. Search applies to paths, symbol names, and symbol roles. Observe is the single repository-mapping workspace; there is no parallel list-only mapping surface.
+Selecting a node or link opens an inspector. Breadcrumbs preserve location while drilling down and can return directly to any ancestor. Search applies to paths, symbol names, and symbol roles. Node categories are color-coded, with project-specific colors for folders, README files, Git metadata, Rust/Cargo files, other files, containers, symbols, and unresolved links. Observe is the single repository-mapping workspace; there is no parallel list-only mapping surface.
 
 ### Correct inferred relationships
 
@@ -43,7 +43,7 @@ The diff view displays the working-tree patch. The impact view maps changed file
 
 ### Govern structure
 
-Basic limits handle subjective team choices such as lines per file, functions per file, complexity, readability, coverage, and duplication. Advanced policy supports per-language overrides and generic structure locks. Both policy levels are saved per project outside the inspected repository.
+Basic settings control automatic review and subjective team choices such as lines per file, functions per file, complexity, readability, coverage, and duplication. Advanced policy supports per-language overrides and generic structure locks. Both policy levels are saved per project outside the inspected repository.
 
 ### Edit deliberately
 

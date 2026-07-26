@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT_DIR"
+
+APP='crates/observatory-app/src/app.rs'
+CHROME='crates/observatory-app/src/app/chrome.rs'
+GUARDRAILS='crates/observatory-app/src/app/guardrails.rs'
+OBSERVE='crates/observatory-app/src/app/observe/mod.rs'
+SETTINGS='crates/observatory-project-state/src/settings.rs'
+ENGINE='crates/observatory-engine/src/lib.rs'
+
+for marker in overview-scroll impact-scroll review-scroll guardrails-scroll; do
+  grep -Fq "$marker" "$APP"
+done
+
+grep -Fq '.with_min_inner_size([720.0, 520.0])' crates/observatory-app/src/main.rs
+grep -Fq 'navigation_open' "$APP"
+grep -Fq 'horizontal_wrapped' "$CHROME"
+grep -Fq '● Live' "$CHROME"
+grep -Fq 'if self.scanning' "$CHROME"
+grep -Fq 'if !self.automatic_review_enabled' "$CHROME"
+grep -Fq 'ui.button("Review now").clicked()' "$CHROME"
+grep -Fq '&& !self.scanning' "$CHROME"
+! grep -Fq 'add_enabled(' "$CHROME"
+
+grep -Fq 'automatic_review' "$GUARDRAILS"
+grep -Fq 'automatic_review_enabled' "$ENGINE"
+grep -Fq 'self.scanning = true' crates/observatory-app/src/app/project.rs
+grep -Fq 'observe-responsive-scroll' "$OBSERVE"
+grep -Fq 'Customize colors' "$OBSERVE"
+grep -Fq 'breadcrumbs::show' "$OBSERVE"
+grep -Fq 'ObserveColors' "$SETTINGS"
+
+python3 - <<'PY'
+from pathlib import Path
+
+root = Path('.')
+topology = (root / 'crates/observatory-app/src/app/observe/topology.rs').read_text()
+dependencies = (root / 'crates/observatory-app/src/app/observe/dependencies.rs').read_text()
+symbols = (root / 'crates/observatory-app/src/app/observe/symbols.rs').read_text()
+
+required = [
+    ('topology horizontal sibling placement', 'x: index as f32 * 250.0', topology),
+    ('topology vertical depth placement', 'y: level as f32 * 104.0', topology),
+    ('dependency horizontal sibling placement', 'x: *index as f32 * 250.0', dependencies),
+    ('dependency vertical depth placement', 'y: *level as f32 * 108.0', dependencies),
+    ('symbol vertical containment placement', '(level + 1) as f32 * 108.0', symbols),
+]
+for description, marker, text in required:
+    if marker not in text:
+        raise SystemExit(f'missing {description}')
+PY
+
+printf 'Responsive GUI behavior passed.\n'

@@ -4,6 +4,7 @@
 
 The basic policy intentionally exposes only common project choices:
 
+- automatic background review on or off;
 - maximum lines per file;
 - maximum functions per file;
 - maximum lines per function;
@@ -13,7 +14,7 @@ The basic policy intentionally exposes only common project choices:
 - maximum estimated duplication;
 - review debounce and Git history depth.
 
-These defaults are opinions, not universal truths. Every subjective threshold is configurable.
+These defaults are opinions, not universal truths. Every subjective threshold is configurable. When automatic review is disabled, the GUI exposes a manual Review now action and ignores duplicate clicks while a review is already running.
 
 ## Advanced policy
 

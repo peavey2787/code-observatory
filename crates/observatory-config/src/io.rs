@@ -63,6 +63,7 @@ mod tests {
         let paths = ensure_project_config(temp.path()).expect("create config");
         let config = load_config(temp.path()).expect("load config");
         assert_eq!(config.basic.max_file_lines, 500);
+        assert!(config.basic.automatic_review);
         assert!(paths.advanced_config.exists());
         assert!(!temp.path().join(".observatory").exists());
     }

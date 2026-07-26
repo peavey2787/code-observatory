@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use eframe::egui::Vec2;
 use observatory_domain::{Confidence, FileId, SymbolId};
-use observatory_project_state::{ObserveViewKind, ProjectSettings};
+use observatory_project_state::{ObserveColors, ObserveViewKind, ProjectSettings};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VisualNodeKind {
@@ -64,6 +64,8 @@ pub(crate) struct ObserveState {
     pub correction_search: String,
     pub correction_confidence: Confidence,
     pub message: Option<String>,
+    pub palette_editor_open: bool,
+    pub palette_draft: ObserveColors,
 }
 
 impl Default for ObserveState {
@@ -75,6 +77,7 @@ impl Default for ObserveState {
 impl ObserveState {
     #[must_use]
     pub fn from_settings(settings: ProjectSettings) -> Self {
+        let palette_draft = settings.observe.colors.clone();
         Self {
             settings,
             focus_path: PathBuf::new(),
@@ -86,11 +89,19 @@ impl ObserveState {
             correction_search: String::new(),
             correction_confidence: Confidence::High,
             message: None,
+            palette_editor_open: false,
+            palette_draft,
         }
     }
 
     pub fn apply_settings(&mut self, settings: ProjectSettings) {
+        self.palette_draft = settings.observe.colors.clone();
         self.settings = settings;
+    }
+
+    pub fn open_palette_editor(&mut self) {
+        self.palette_draft = self.settings.observe.colors.clone();
+        self.palette_editor_open = true;
     }
 
     pub fn reset_camera(&mut self) {

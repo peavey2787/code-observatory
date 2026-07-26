@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BasicConfig {
+    #[serde(default = "default_true")]
+    pub automatic_review: bool,
     pub max_file_lines: usize,
     pub max_functions_per_file: usize,
     pub max_function_lines: usize,
@@ -21,6 +23,7 @@ pub struct BasicConfig {
 impl Default for BasicConfig {
     fn default() -> Self {
         Self {
+            automatic_review: true,
             max_file_lines: 500,
             max_functions_per_file: 24,
             max_function_lines: 80,

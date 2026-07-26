@@ -88,12 +88,14 @@ pub struct ObservatoryApp {
     pub(crate) access: Option<AccessState>,
     pub(crate) exclusive_lease: Option<ProjectWriteLease>,
     pub(crate) current_view: View,
+    pub(crate) navigation_open: bool,
     pub(crate) selected_file: Option<FileId>,
     pub(crate) selected_symbol: Option<SymbolId>,
     pub(crate) observe: ObserveState,
     pub(crate) alert_search: String,
     pub(crate) guardrails_dirty: bool,
     pub(crate) basic_config_hash: Option<String>,
+    pub(crate) automatic_review_enabled: bool,
     pub(crate) scanning: bool,
     pub(crate) status: String,
     pub(crate) editor: EditorState,
@@ -112,12 +114,14 @@ impl ObservatoryApp {
             access: None,
             exclusive_lease: None,
             current_view: View::Overview,
+            navigation_open: true,
             selected_file: None,
             selected_symbol: None,
             observe: ObserveState::default(),
             alert_search: String::new(),
             guardrails_dirty: false,
             basic_config_hash: None,
+            automatic_review_enabled: true,
             scanning: false,
             status: "Choose a project folder to begin".to_owned(),
             editor: EditorState::default(),
@@ -142,16 +146,38 @@ impl eframe::App for ObservatoryApp {
         self.status_bar(context);
         egui::CentralPanel::default().show(context, |ui| {
             if self.root.is_none() {
-                self.landing(ui);
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.landing(ui));
                 return;
             }
             match self.current_view {
-                View::Overview => self.overview_view(ui),
+                View::Overview => {
+                    egui::ScrollArea::vertical()
+                        .id_salt("overview-scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.overview_view(ui));
+                }
                 View::Observe => self.observe_view(ui),
-                View::Impact => self.impact_view(ui),
-                View::Review => self.review_view(ui),
+                View::Impact => {
+                    egui::ScrollArea::vertical()
+                        .id_salt("impact-scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.impact_view(ui));
+                }
+                View::Review => {
+                    egui::ScrollArea::vertical()
+                        .id_salt("review-scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.review_view(ui));
+                }
                 View::Diff => self.diff_view(ui),
-                View::Guardrails => self.guardrails_view(ui),
+                View::Guardrails => {
+                    egui::ScrollArea::vertical()
+                        .id_salt("guardrails-scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.guardrails_view(ui));
+                }
                 View::Editor => self.editor_view(ui),
             }
         });

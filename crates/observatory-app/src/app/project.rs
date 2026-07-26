@@ -35,6 +35,7 @@ impl ObservatoryApp {
                 return;
             }
         };
+        let automatic_review_enabled = config.basic.automatic_review;
         let basic_path = match basic_config_path(&root) {
             Ok(path) => path,
             Err(error) => {
@@ -94,6 +95,7 @@ impl ObservatoryApp {
         self.observe = ObserveState::from_settings(project_settings);
         self.guardrails_dirty = false;
         self.basic_config_hash = Some(basic_config_hash);
+        self.automatic_review_enabled = automatic_review_enabled;
         self.scanning = true;
         self.status = "Building interactive repository map…".to_owned();
     }
@@ -156,6 +158,8 @@ impl ObservatoryApp {
     pub(crate) fn request_scan(&mut self) {
         if let Some(engine) = &self.engine {
             engine.request_scan();
+            self.scanning = true;
+            self.status = "Reviewing changes…".to_owned();
         }
     }
 
@@ -174,6 +178,7 @@ impl ObservatoryApp {
             load_project_settings(root),
         ) {
             (Ok(config), Ok(hash), Ok(settings)) => {
+                self.automatic_review_enabled = config.basic.automatic_review;
                 self.config = Some(config);
                 self.basic_config_hash = Some(hash);
                 self.guardrails_dirty = false;

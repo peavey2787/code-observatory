@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align, Layout, RichText};
+use eframe::egui::{self, RichText};
 use observatory_domain::AgentAccessMode;
 
 use crate::theme::{ACCENT, DANGER, GOOD, MUTED, PANEL};
@@ -8,33 +8,56 @@ use super::{ObservatoryApp, View};
 impl ObservatoryApp {
     pub(super) fn top_bar(&mut self, context: &egui::Context) {
         egui::TopBottomPanel::top("top_bar")
-            .frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(14, 9)))
+            .frame(
+                egui::Frame::new()
+                    .fill(PANEL)
+                    .inner_margin(egui::Margin::symmetric(12, 8)),
+            )
             .show(context, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .small_button(if self.navigation_open { "Hide menu" } else { "Menu" })
+                        .clicked()
+                    {
+                        self.navigation_open = !self.navigation_open;
+                    }
                     ui.label(RichText::new("CODE OBSERVATORY").strong().color(ACCENT));
-                    ui.separator();
                     if let Some(root) = &self.root {
-                        ui.label(RichText::new(root.display().to_string()).monospace().color(MUTED));
+                        ui.separator();
+                        let full_path = root.display().to_string();
+                        let label = if ui.available_width() < 560.0 {
+                            root.file_name()
+                                .and_then(|name| name.to_str())
+                                .unwrap_or(&full_path)
+                                .to_owned()
+                        } else {
+                            full_path.clone()
+                        };
+                        ui.label(RichText::new(label).monospace().color(MUTED))
+                            .on_hover_text(full_path);
                     } else {
+                        ui.separator();
                         ui.label(RichText::new("No project open").color(MUTED));
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Open project").clicked() {
-                            self.choose_project();
-                        }
-                        if ui
-                            .add_enabled(
-                                self.engine.is_some() && !self.scanning,
-                                egui::Button::new("Review now"),
-                            )
-                            .clicked()
-                        {
-                            self.request_scan();
-                        }
-                        if self.scanning {
-                            ui.spinner();
+                    if ui.button("Open project").clicked() {
+                        self.choose_project();
+                    }
+
+                    if !self.automatic_review_enabled
+                        && ui.button("Review now").clicked()
+                        && !self.scanning
+                    {
+                        self.request_scan();
+                    }
+
+                    ui.horizontal(|ui| {
+                        if self.engine.is_some() {
+                            ui.label(RichText::new("● Live").strong().color(GOOD));
+                            if self.scanning {
+                                ui.spinner();
+                            }
                         } else {
-                            ui.label(RichText::new("● live").color(GOOD));
+                            ui.label(RichText::new("○ Idle").color(MUTED));
                         }
                     });
                 });
@@ -42,62 +65,78 @@ impl ObservatoryApp {
     }
 
     pub(super) fn navigation(&mut self, context: &egui::Context) {
+        if !self.navigation_open {
+            return;
+        }
         egui::SidePanel::left("navigation")
-            .resizable(false)
-            .exact_width(184.0)
-            .frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(10, 12)))
+            .resizable(true)
+            .default_width(168.0)
+            .width_range(132.0..=230.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(PANEL)
+                    .inner_margin(egui::Margin::symmetric(10, 12)),
+            )
             .show(context, |ui| {
-                ui.label(RichText::new("OBSERVE").small().strong().color(MUTED));
+                ui.label(RichText::new("WORKSPACES").strong().color(MUTED));
                 ui.add_space(6.0);
-                for view in View::ALL {
-                    let selected = self.current_view == view;
-                    let label = format!("{}  {}", view.glyph(), view.label());
-                    if ui.selectable_label(selected, label).clicked() {
-                        self.current_view = view;
-                    }
-                }
-                ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
-                    let access = self
-                        .access
-                        .as_ref()
-                        .map_or(AgentAccessMode::ObserveOnly, |state| state.mode);
-                    let color = match access {
-                        AgentAccessMode::ObserveOnly => ACCENT,
-                        AgentAccessMode::Cooperative => GOOD,
-                        AgentAccessMode::Locked => DANGER,
-                    };
-                    ui.label(RichText::new(access.label()).small().strong().color(color));
-                    ui.label(RichText::new("Agent gate").small().color(MUTED));
-                });
+                egui::ScrollArea::vertical()
+                    .id_salt("navigation-scroll")
+                    .max_height((ui.available_height() - 72.0).max(100.0))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for view in View::ALL {
+                            let selected = self.current_view == view;
+                            let label = format!("{}  {}", view.glyph(), view.label());
+                            if ui.selectable_label(selected, label).clicked() {
+                                self.current_view = view;
+                            }
+                        }
+                    });
+                ui.separator();
+                let access = self
+                    .access
+                    .as_ref()
+                    .map_or(AgentAccessMode::ObserveOnly, |state| state.mode);
+                let color = match access {
+                    AgentAccessMode::ObserveOnly => ACCENT,
+                    AgentAccessMode::Cooperative => GOOD,
+                    AgentAccessMode::Locked => DANGER,
+                };
+                ui.label(RichText::new("Agent gate").color(MUTED));
+                ui.label(RichText::new(access.label()).strong().color(color));
             });
     }
 
     pub(super) fn status_bar(&self, context: &egui::Context) {
         egui::TopBottomPanel::bottom("status")
-            .frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 6)))
+            .frame(
+                egui::Frame::new()
+                    .fill(PANEL)
+                    .inner_margin(egui::Margin::symmetric(12, 6)),
+            )
             .show(context, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(&self.status).small().color(MUTED));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(&self.status).color(MUTED));
                     if let Some(snapshot) = self.current_snapshot() {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(format!("{} alerts", snapshot.alerts.len()))
-                                    .small()
-                                    .color(MUTED),
-                            );
-                            ui.separator();
-                            ui.label(
-                                RichText::new(format!("{} symbols", snapshot.metrics.symbol_count))
-                                    .small()
-                                    .color(MUTED),
-                            );
-                            ui.separator();
-                            ui.label(
-                                RichText::new(format!("{} LOC", snapshot.metrics.code_lines))
-                                    .small()
-                                    .color(MUTED),
-                            );
-                        });
+                        ui.separator();
+                        ui.label(
+                            RichText::new(format!("{} LOC", snapshot.metrics.code_lines))
+                                .color(MUTED),
+                        );
+                        ui.separator();
+                        ui.label(
+                            RichText::new(format!(
+                                "{} symbols",
+                                snapshot.metrics.symbol_count
+                            ))
+                            .color(MUTED),
+                        );
+                        ui.separator();
+                        ui.label(
+                            RichText::new(format!("{} alerts", snapshot.alerts.len()))
+                                .color(MUTED),
+                        );
                     }
                 });
             });
@@ -105,31 +144,19 @@ impl ObservatoryApp {
 
     pub(super) fn landing(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
-            ui.add_space(110.0);
-            ui.label(RichText::new("See the system before changing it.").size(32.0).strong());
-            ui.add_space(10.0);
+            ui.add_space(80.0);
+            ui.heading("Open a codebase");
+            ui.add_space(8.0);
             ui.label(
                 RichText::new(
-                    "Map structure, symbols, dependencies, history, impact, regressions, and guardrails in one place.",
+                    "Choose a project folder to build its structure, symbols, references, changes, and quality model.",
                 )
-                .size(16.0)
                 .color(MUTED),
             );
-            ui.add_space(24.0);
-            if ui
-                .add_sized([170.0, 42.0], egui::Button::new("Open a codebase"))
-                .clicked()
-            {
+            ui.add_space(16.0);
+            if ui.button("Choose project folder").clicked() {
                 self.choose_project();
             }
-            ui.add_space(12.0);
-            ui.label(
-                RichText::new(
-                    "Project files remain untouched until you explicitly save in the editor.",
-                )
-                .small()
-                .color(MUTED),
-            );
         });
     }
 }
