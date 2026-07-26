@@ -6,7 +6,7 @@ Code Observatory is a Rust desktop application for understanding and governing a
 
 - A smooth native GUI built with `eframe`/`egui`.
 - A four-layer crawler: physical topology, Tree-sitter symbols, probabilistic cross-references, and Git history.
-- A responsive interactive Observe workspace with top-to-bottom file/folder topology, linked symbol/API neighborhoods, dependency views, breadcrumb navigation, and project-specific colors.
+- A responsive interactive Observe workspace with top-to-bottom file/folder topology, linked symbol/API neighborhoods, dependency views, breadcrumbs, cumulative expansion, optional connection lines, project-specific colors, double-click editing, and a hideable Selection actions panel with guarded file management.
 - Per-project confidence corrections that retarget or suppress inferred links before impact is calculated.
 - Built-in Tree-sitter query packs for Rust, Python, JavaScript, TypeScript/TSX, Go, C++, and C#.
 - Optional automatic background review using filesystem notifications plus periodic reconciliation scans, persisted metric history, and configurable regression sensitivity.

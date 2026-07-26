@@ -87,6 +87,9 @@ pub struct ObservePreferences {
     pub view: ObserveViewKind,
     pub depth: usize,
     pub show_low_confidence: bool,
+    pub show_connections: bool,
+    pub expand_in_place: bool,
+    pub show_actions_panel: bool,
     pub colors: ObserveColors,
 }
 
@@ -96,6 +99,9 @@ impl Default for ObservePreferences {
             view: ObserveViewKind::Topology,
             depth: 3,
             show_low_confidence: true,
+            show_connections: true,
+            expand_in_place: false,
+            show_actions_panel: true,
             colors: ObserveColors::default(),
         }
     }
@@ -154,5 +160,8 @@ mod tests {
         )
         .expect("deserialize settings");
         assert_eq!(settings.observe.colors, ObserveColors::default());
+        assert!(settings.observe.show_connections);
+        assert!(!settings.observe.expand_in_place);
+        assert!(settings.observe.show_actions_panel);
     }
 }

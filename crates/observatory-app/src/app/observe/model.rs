@@ -4,6 +4,8 @@ use eframe::egui::Vec2;
 use observatory_domain::{Confidence, FileId, SymbolId};
 use observatory_project_state::{ObserveColors, ObserveViewKind, ProjectSettings};
 
+use super::{clipboard::ClipboardJob, file_manager::TrashRecord};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VisualNodeKind {
     Project,
@@ -52,7 +54,6 @@ pub(crate) enum ObserveSelection {
     UnresolvedReference(String),
 }
 
-#[derive(Debug, Clone)]
 pub(crate) struct ObserveState {
     pub settings: ProjectSettings,
     pub focus_path: PathBuf,
@@ -66,6 +67,14 @@ pub(crate) struct ObserveState {
     pub message: Option<String>,
     pub palette_editor_open: bool,
     pub palette_draft: ObserveColors,
+    pub pending_open_file: Option<FileId>,
+    pub settings_dirty: bool,
+    pub action_message: Option<String>,
+    pub action_name: String,
+    pub cut_path: Option<PathBuf>,
+    pub pending_trash: Option<PathBuf>,
+    pub last_trashed: Option<TrashRecord>,
+    pub clipboard_job: ClipboardJob,
 }
 
 impl Default for ObserveState {
@@ -91,6 +100,14 @@ impl ObserveState {
             message: None,
             palette_editor_open: false,
             palette_draft,
+            pending_open_file: None,
+            settings_dirty: false,
+            action_message: None,
+            action_name: String::new(),
+            cut_path: None,
+            pending_trash: None,
+            last_trashed: None,
+            clipboard_job: ClipboardJob::default(),
         }
     }
 

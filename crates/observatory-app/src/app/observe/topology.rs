@@ -74,9 +74,9 @@ pub(crate) fn build(
         }
         let visible_components = components.len().min(depth.max(1));
         let mut parent = focus.to_path_buf();
-        for index in 0..visible_components {
+        for (index, component) in components.iter().take(visible_components).enumerate() {
             let mut child = parent.clone();
-            child.push(components[index].as_os_str());
+            child.push(component.as_os_str());
             let level = index + 1;
             let is_file = index + 1 == components.len();
             levels.entry(level).or_default().push(child.clone());
@@ -147,4 +147,16 @@ pub(crate) fn build(
 
 fn path_id(path: &Path) -> String {
     format!("path:{}", path.to_string_lossy())
+}
+
+
+pub(crate) fn maximum_depth(snapshot: &ProjectSnapshot, focus: &Path) -> usize {
+    snapshot
+        .files
+        .iter()
+        .filter_map(|file| file.relative_path.strip_prefix(focus).ok())
+        .map(|relative| relative.components().count())
+        .max()
+        .unwrap_or(1)
+        .clamp(1, 64)
 }

@@ -14,6 +14,7 @@ pub struct ProjectStatePaths {
     pub access_state: PathBuf,
     pub write_lock: PathBuf,
     pub backups: PathBuf,
+    pub trash: PathBuf,
     pub structure_locks: PathBuf,
     pub metrics_history: PathBuf,
     pub validation_cache: PathBuf,
@@ -38,6 +39,7 @@ pub fn ensure_project_state(root: &Path) -> Result<ProjectStatePaths> {
     let paths = project_state_paths(root)?;
     fs::create_dir_all(&paths.directory)?;
     fs::create_dir_all(&paths.backups)?;
+    fs::create_dir_all(&paths.trash)?;
     fs::create_dir_all(&paths.structure_locks)?;
     fs::create_dir_all(&paths.validation_cache)?;
     validate_or_create_metadata(&paths)?;
@@ -96,6 +98,7 @@ fn project_state_paths_in(root: &Path, base: &Path) -> ProjectStatePaths {
         access_state: directory.join("control/agent-access.json"),
         write_lock: directory.join("control/project-write.lock"),
         backups: directory.join("backups"),
+        trash: directory.join("trash"),
         structure_locks: directory.join("structure-locks"),
         metrics_history: directory.join("cache/metrics.jsonl"),
         validation_cache: directory.join("cache/validation"),
@@ -149,6 +152,7 @@ mod tests {
         let first = project_state_paths_in(&canonical, state.path());
         let second = project_state_paths_in(&canonical, state.path());
         assert_eq!(first.directory, second.directory);
+        assert_eq!(first.trash, first.directory.join("trash"));
         assert!(!first.directory.starts_with(&canonical));
     }
 

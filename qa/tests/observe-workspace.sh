@@ -9,7 +9,7 @@ cd "$ROOT_DIR"
   crates/observatory-app/src README.md docs/spec
 
 grep -Fq 'Self::Observe' crates/observatory-app/src/app.rs
-for module in topology symbols dependencies canvas inspector model breadcrumbs palette; do
+for module in topology symbols dependencies canvas actions model breadcrumbs palette reference_actions management file_manager clipboard; do
   [[ -f "crates/observatory-app/src/app/observe/$module.rs" ]]
 done
 

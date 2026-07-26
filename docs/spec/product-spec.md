@@ -31,11 +31,11 @@ The Observe workspace is the primary navigation surface. It provides three switc
 - **Symbols** — classes, interfaces, traits, structures, functions, and methods linked by exact containment plus incoming, outgoing, and unresolved references with confidence labels.
 - **Dependencies** — file and reference neighborhoods with pan, zoom, depth control, unresolved targets, and visible confidence scores.
 
-Selecting a node or link opens an inspector. Breadcrumbs preserve location while drilling down and can return directly to any ancestor. Search applies to paths, symbol names, and symbol roles. Node categories are color-coded, with project-specific colors for folders, README files, Git metadata, Rust/Cargo files, other files, containers, symbols, and unresolved links. Observe is the single repository-mapping workspace; there is no parallel list-only mapping surface.
+Selecting a node or link opens a responsive Selection actions panel that can be hidden per project. File actions include opening the editor, copying contents or paths, and revealing the item in the system file manager. Folder actions include text aggregation and a file manifest. Guarded management supports create, rename, staged cut/paste, move to external Observatory Trash, and immediate undo; it never silently overwrites an existing path. Breadcrumbs preserve location while drilling down and can return directly to any ancestor. Search applies to paths, symbol names, and symbol roles. Node categories are color-coded, with project-specific colors for folders, README files, Git metadata, Rust/Cargo files, other files, containers, symbols, and unresolved links. Observe is the single repository-mapping workspace; there is no parallel list-only mapping surface. A collapsed Filters and view settings section controls cumulative in-place depth expansion, full expansion, connecting lines, low-confidence links, the actions panel, and the color palette.
 
 ### Correct inferred relationships
 
-Cross-language links may be probabilistic. The inspector shows a confidence category and numeric score. A user may override confidence, retarget a link to the correct symbol, suppress an incorrect link, or clear a prior correction. Corrections are saved per project and applied before impact analysis.
+Cross-language links may be probabilistic. Selection actions show a confidence category and numeric score. A user may override confidence, retarget a link to the correct symbol, suppress an incorrect link, or clear a prior correction. Corrections are saved per project and applied before impact analysis.
 
 ### Review changes
 

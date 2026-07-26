@@ -144,6 +144,7 @@ impl ObservatoryApp {
 impl eframe::App for ObservatoryApp {
     fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_project_picker();
+        self.poll_observe_clipboard(context);
         self.poll_engine(context);
         self.top_bar(context);
         self.navigation(context);

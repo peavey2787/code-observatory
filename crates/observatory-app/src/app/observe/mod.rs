@@ -1,9 +1,13 @@
+mod actions;
 mod breadcrumbs;
 mod canvas;
+mod clipboard;
 mod dependencies;
-mod inspector;
+mod file_manager;
+mod management;
 mod model;
 mod palette;
+mod reference_actions;
 mod symbols;
 mod topology;
 
@@ -13,7 +17,7 @@ use observatory_project_state::{ObserveViewKind, save_project_settings};
 pub(crate) use model::ObserveState;
 use model::{ObserveSelection, VisualGraph};
 
-use super::ObservatoryApp;
+use super::{ObservatoryApp, View};
 use crate::{theme::MUTED, widgets};
 
 impl ObservatoryApp {
@@ -28,7 +32,7 @@ impl ObservatoryApp {
             return;
         };
 
-        self.observe_controls(ui);
+        self.observe_settings(ui, &snapshot);
         if let Some(action) = breadcrumbs::show(
             ui,
             &snapshot,
@@ -38,84 +42,153 @@ impl ObservatoryApp {
             self.apply_breadcrumb(action);
         }
         if let Some(message) = &self.observe.message {
-            ui.label(RichText::new(message).color(MUTED));
+            ui.add(egui::Label::new(RichText::new(message).color(MUTED)).wrap());
         }
         ui.add_space(8.0);
 
         let graph = self.build_observe_graph(&snapshot);
         let colors = self.observe.settings.observe.colors.clone();
         if ui.available_width() < 940.0 {
-            egui::ScrollArea::vertical()
-                .id_salt("observe-responsive-scroll")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    let canvas_height = 480.0_f32.max(ui.available_width() * 0.58);
-                    ui.allocate_ui_with_layout(
-                        egui::Vec2::new(ui.available_width(), canvas_height),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| canvas::show(ui, &graph, &mut self.observe, &colors),
-                    );
-                    ui.add_space(10.0);
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.set_min_height(320.0);
-                        self.observe_inspector(ui, &snapshot);
-                    });
-                });
+            self.observe_narrow_layout(ui, &snapshot, &graph, &colors);
         } else {
             self.observe_wide_layout(ui, &snapshot, &graph, &colors);
         }
-
+        self.finish_observe_interactions(&snapshot);
         self.observe_palette_editor(ui.ctx());
     }
 
-    fn observe_controls(&mut self, ui: &mut egui::Ui) {
+    fn observe_settings(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &observatory_domain::ProjectSnapshot,
+    ) {
         let mut preferences_changed = false;
-        ui.horizontal_wrapped(|ui| {
-            for view in [
-                ObserveViewKind::Topology,
-                ObserveViewKind::Symbols,
-                ObserveViewKind::Dependencies,
-            ] {
-                if ui
-                    .selectable_label(self.observe.settings.observe.view == view, view.label())
-                    .clicked()
-                {
-                    self.observe.set_view(view);
+        egui::CollapsingHeader::new("Filters and view settings")
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for view in [
+                        ObserveViewKind::Topology,
+                        ObserveViewKind::Symbols,
+                        ObserveViewKind::Dependencies,
+                    ] {
+                        if ui
+                            .selectable_label(
+                                self.observe.settings.observe.view == view,
+                                view.label(),
+                            )
+                            .clicked()
+                        {
+                            self.observe.set_view(view);
+                            preferences_changed = true;
+                        }
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Find");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.observe.search)
+                            .hint_text("folder, file, role, or symbol…")
+                            .desired_width(ui.available_width().min(280.0)),
+                    );
+                    ui.label("Depth");
+                    preferences_changed |= ui
+                        .add(
+                            egui::DragValue::new(&mut self.observe.settings.observe.depth)
+                                .range(1..=64)
+                                .speed(0.15),
+                        )
+                        .changed();
+                });
+                let expand_changed = ui
+                    .checkbox(
+                        &mut self.observe.settings.observe.expand_in_place,
+                        "Expand folders in place and keep previous levels visible",
+                    )
+                    .changed();
+                if expand_changed {
                     preferences_changed = true;
+                    if self.observe.settings.observe.expand_in_place {
+                        self.observe.focus_path = std::path::PathBuf::new();
+                        self.observe.reset_camera();
+                    }
                 }
-            }
-            ui.separator();
-            ui.label("Depth");
-            preferences_changed |= ui
-                .add(
-                    egui::DragValue::new(&mut self.observe.settings.observe.depth)
-                        .range(1..=8)
-                        .speed(0.15),
-                )
-                .changed();
-            preferences_changed |= ui
-                .checkbox(
-                    &mut self.observe.settings.observe.show_low_confidence,
-                    "Show low-confidence links",
-                )
-                .changed();
-            ui.separator();
-            ui.label("Find");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.observe.search)
-                    .hint_text("folder, file, role, or symbol…")
-                    .desired_width(240.0),
-            );
-            if ui.button("Fit view").clicked() {
-                self.observe.reset_camera();
-            }
-            if ui.button("Customize colors").clicked() {
-                self.observe.open_palette_editor();
-            }
-        });
+                preferences_changed |= ui
+                    .checkbox(
+                        &mut self.observe.settings.observe.show_connections,
+                        "Show connecting lines",
+                    )
+                    .changed();
+                preferences_changed |= ui
+                    .checkbox(
+                        &mut self.observe.settings.observe.show_low_confidence,
+                        "Show low-confidence links",
+                    )
+                    .changed();
+                preferences_changed |= ui
+                    .checkbox(
+                        &mut self.observe.settings.observe.show_actions_panel,
+                        "Show selection actions panel",
+                    )
+                    .changed();
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Fit view").clicked() {
+                        self.observe.reset_camera();
+                    }
+                    if self.observe.settings.observe.view == ObserveViewKind::Topology
+                        && ui.button("Expand all levels").clicked()
+                    {
+                        self.observe.focus_path = std::path::PathBuf::new();
+                        self.observe.settings.observe.depth =
+                            topology::maximum_depth(snapshot, &self.observe.focus_path);
+                        self.observe.settings.observe.expand_in_place = true;
+                        self.observe.reset_camera();
+                        preferences_changed = true;
+                    }
+                    if ui.button("Project root").clicked() {
+                        self.observe.focus_path = std::path::PathBuf::new();
+                        self.observe.selection = Some(ObserveSelection::Directory(
+                            std::path::PathBuf::new(),
+                        ));
+                        self.observe.reset_camera();
+                    }
+                    if ui.button("Customize colors").clicked() {
+                        self.observe.open_palette_editor();
+                    }
+                });
+            });
         if preferences_changed {
             self.persist_observe_settings(false);
         }
+    }
+
+    fn observe_narrow_layout(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &observatory_domain::ProjectSnapshot,
+        graph: &VisualGraph,
+        colors: &observatory_project_state::ObserveColors,
+    ) {
+        egui::ScrollArea::vertical()
+            .id_salt("observe-responsive-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let canvas_height = 480.0_f32.max(ui.available_width() * 0.58);
+                ui.allocate_ui_with_layout(
+                    egui::Vec2::new(ui.available_width(), canvas_height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| canvas::show(ui, graph, &mut self.observe, colors),
+                );
+                if self.observe.settings.observe.show_actions_panel {
+                    ui.add_space(10.0);
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.set_min_height(320.0);
+                        self.observe_actions_panel(ui, snapshot);
+                    });
+                }
+            });
     }
 
     fn observe_wide_layout(
@@ -126,14 +199,22 @@ impl ObservatoryApp {
         colors: &observatory_project_state::ObserveColors,
     ) {
         let available = ui.available_size();
-        let inspector_width = 340.0_f32.min((available.x * 0.34).max(290.0));
+        if !self.observe.settings.observe.show_actions_panel {
+            ui.allocate_ui_with_layout(
+                available,
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| canvas::show(ui, graph, &mut self.observe, colors),
+            );
+            return;
+        }
+        let actions_width = 360.0_f32.min((available.x * 0.36).max(300.0));
         ui.allocate_ui_with_layout(
             available,
             egui::Layout::left_to_right(egui::Align::TOP),
             |ui| {
                 ui.allocate_ui_with_layout(
                     egui::Vec2::new(
-                        (available.x - inspector_width - 10.0).max(240.0),
+                        (available.x - actions_width - 10.0).max(240.0),
                         available.y.max(1.0),
                     ),
                     egui::Layout::top_down(egui::Align::Min),
@@ -141,12 +222,69 @@ impl ObservatoryApp {
                 );
                 ui.add_space(10.0);
                 egui::Frame::group(ui.style()).show(ui, |ui| {
-                    ui.set_width(inspector_width);
+                    ui.set_width(actions_width);
                     ui.set_height(available.y.max(1.0));
-                    self.observe_inspector(ui, snapshot);
+                    self.observe_actions_panel(ui, snapshot);
                 });
             },
         );
+    }
+
+    fn finish_observe_interactions(
+        &mut self,
+        snapshot: &observatory_domain::ProjectSnapshot,
+    ) {
+        self.synchronize_observe_selection(snapshot);
+        if self.observe.settings_dirty {
+            self.observe.settings_dirty = false;
+            self.persist_observe_settings(false);
+        }
+        let Some(file_id) = self.observe.pending_open_file.take() else {
+            return;
+        };
+        let Some(file) = snapshot.file(&file_id) else {
+            self.observe.action_message =
+                Some("The double-clicked file is no longer present.".to_owned());
+            return;
+        };
+        self.load_editor(&file.relative_path);
+        self.current_view = View::Editor;
+    }
+
+    fn synchronize_observe_selection(
+        &mut self,
+        snapshot: &observatory_domain::ProjectSnapshot,
+    ) {
+        match self.observe.selection.as_ref() {
+            Some(ObserveSelection::File(file_id)) => {
+                self.selected_file = Some(file_id.clone());
+                self.selected_symbol = None;
+            }
+            Some(ObserveSelection::Symbol(symbol_id)) => {
+                self.selected_symbol = Some(symbol_id.clone());
+                self.selected_file = snapshot
+                    .symbols
+                    .iter()
+                    .find(|symbol| symbol.id.as_str() == symbol_id.as_str())
+                    .map(|symbol| symbol.file_id.clone());
+            }
+            Some(ObserveSelection::Reference(edge_id))
+            | Some(ObserveSelection::UnresolvedReference(edge_id)) => {
+                if let Some(edge) = snapshot
+                    .references
+                    .iter()
+                    .find(|edge| edge.id.as_str() == edge_id.as_str())
+                {
+                    self.selected_file = Some(edge.source_file.clone());
+                    self.selected_symbol = edge.source_symbol.clone();
+                }
+            }
+            Some(ObserveSelection::Directory(_)) => {
+                self.selected_file = None;
+                self.selected_symbol = None;
+            }
+            None => {}
+        }
     }
 
     fn observe_palette_editor(&mut self, context: &egui::Context) {

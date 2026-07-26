@@ -12,7 +12,7 @@
 | `observatory-git` | Git status, diff, recent history, and temporal coupling |
 | `observatory-guard` | Agent access state, advisory lease, safe writes, external backups, and structure baselines |
 | `observatory-engine` | Background watcher, correction application, debounce, reconciliation, and snapshot assembly |
-| `code-observatory-app` | Native GUI, interactive Observe canvas, inspector, and explicit user actions |
+| `code-observatory-app` | Native GUI, interactive Observe canvas, responsive selection actions, guarded file management, and explicit user actions |
 
 ## Dependency direction
 
@@ -71,7 +71,8 @@ Observe rendering is split by responsibility:
 - breadcrumbs handle ancestor navigation without losing current context;
 - the palette maps project-specific semantic categories to user-editable colors;
 - the canvas handles pan, zoom, node/link hit testing, confidence rendering, and directional links;
-- the inspector handles navigation, safe editing, and persisted corrections.
+- selection actions handle navigation, safe editing, asynchronous clipboard exports, guarded file management, and persisted corrections;
+- Observatory Trash stores removed project items outside the inspected repository and supports an immediate undo path.
 
 ## Resolution confidence
 

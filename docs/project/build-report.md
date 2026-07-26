@@ -11,13 +11,14 @@ This repository contains a functional application baseline rather than screensho
 - all Observatory-owned state moved outside the inspected repository into an XDG-compatible per-project state directory;
 - crawler, Git status, Git diff, temporal history, impact, watcher filtering, and GUI snapshot acceptance independently enforce project isolation;
 - one modular Observe workspace provides the repository-mapping experience without a redundant list-only surface;
-- Observe provides responsive top-to-bottom physical topology, symbol containment, and dependency projections with pan, zoom, search, depth control, breadcrumbs, an inspector, and project-specific color customization;
+- Observe provides responsive top-to-bottom physical topology, symbol containment, and dependency projections with pan, zoom, search, depth control, breadcrumbs, cumulative expansion, optional connecting lines, a hideable Selection actions panel, and project-specific color customization;
 - inferred references expose numeric confidence and can be retargeted, suppressed, or reclassified by the user;
 - user corrections and Observe defaults persist per project, use line-movement-resistant identities, and are applied before impact calculation;
 - a pre-analysis and final fail-closed boundary prevents mixed records from ever being published as a snapshot;
 - safe-write scratch files use a reserved namespace excluded from crawling, Git, watcher events, and impact;
 - automatic review is configurable in Guardrails; Live remains visible during scans, the spinner is adjacent to it, and Review now appears only in manual mode;
-- ordinary pages scroll vertically, narrow Observe layouts stack the canvas and inspector, and navigation can be collapsed or resized;
+- ordinary pages scroll vertically, narrow Observe layouts stack the canvas and Selection actions panel, and navigation can be collapsed or resized;
+- file and folder selections expose editor navigation, asynchronous clipboard exports, reveal/path actions, create/rename/cut/paste operations, external trash, and immediate undo without overwriting existing paths;
 - repository policy now rejects Rust files above 500 lines and directories with more than 20 direct files, forcing SRP-oriented refactoring instead of accepting oversized modules.
 
 ## Validation performed in the packaging environment
@@ -35,7 +36,7 @@ This repository contains a functional application baseline rather than screensho
 - the Git repository was initialized, committed, and checked with `git fsck`;
 - ZIP integrity was tested after packaging.
 
-The packaging environment does not contain `rustc`, `cargo`, or `rustfmt`, and DNS access to the Rust distribution host is unavailable. A Rust compile, formatting check, Clippy run, and test execution therefore cannot be performed here. A lexical delimiter scan is not a substitute for compilation. The repository includes pinned toolchain metadata, hosted CI, and `qa/tests/run-all.sh` to perform the missing checks in a Rust-equipped environment.
+The packaging environment does not contain `rustc`, `cargo`, or `rustfmt`, and the available artifact downloader does not permit installing the Rust toolchain archives. A Rust compile, formatting check, Clippy run, and test execution therefore cannot be performed here. A lexical delimiter scan is not a substitute for compilation. The repository includes pinned toolchain metadata, hosted CI, and `qa/tests/run-all.sh` to perform the missing checks in a Rust-equipped environment.
 
 ## Production-readiness assessment
 

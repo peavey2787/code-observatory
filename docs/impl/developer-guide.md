@@ -31,4 +31,4 @@ Prefer a small module in `observatory-analysis` that consumes existing domain re
 
 ## Adding a view
 
-Create a focused module under `crates/observatory-app/src/app/`, implement an `ObservatoryApp` method, add the view enum entry, and keep write actions explicit. Observe projections belong under `app/observe/` and must keep graph construction, canvas interaction, and inspection concerns separate. Background work belongs in the engine.
+Create a focused module under `crates/observatory-app/src/app/`, implement an `ObservatoryApp` method, add the view enum entry, and keep write actions explicit. Observe projections belong under `app/observe/` and must keep graph construction, canvas interaction, selection actions, clipboard work, and guarded file-management concerns separate. Background work belongs in the engine.

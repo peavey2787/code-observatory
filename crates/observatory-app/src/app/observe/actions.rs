@@ -1,0 +1,320 @@
+use std::path::{Path, PathBuf};
+
+use eframe::egui::{self, RichText};
+use observatory_domain::{Confidence, ProjectSnapshot};
+use observatory_project_state::ObserveViewKind;
+
+use super::{
+    clipboard::{ClipboardRequest, ClipboardResult},
+    model::ObserveSelection,
+};
+use crate::{
+    app::{ObservatoryApp, View},
+    theme::{ACCENT, MUTED},
+    widgets,
+};
+
+impl ObservatoryApp {
+    pub(super) fn observe_actions_panel(&mut self, ui: &mut egui::Ui, snapshot: &ProjectSnapshot) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Selection actions").size(17.0).strong());
+            if ui.small_button("Hide panel").clicked() {
+                self.observe.settings.observe.show_actions_panel = false;
+                self.persist_observe_settings(false);
+            }
+        });
+        ui.add_space(6.0);
+        if self.observe.clipboard_job.is_running() {
+            ui.horizontal_wrapped(|ui| {
+                ui.spinner();
+                ui.label(RichText::new("Preparing clipboard export…").color(MUTED));
+            });
+        }
+        if let Some(message) = &self.observe.action_message {
+            ui.add(egui::Label::new(RichText::new(message).color(MUTED)).wrap());
+            ui.add_space(6.0);
+        }
+
+        let Some(selection) = self.observe.selection.clone() else {
+            self.empty_actions_panel(ui);
+            return;
+        };
+        egui::ScrollArea::vertical()
+            .id_salt("observe-selection-actions-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| match selection {
+                ObserveSelection::Directory(path) => self.directory_actions(ui, snapshot, &path),
+                ObserveSelection::File(file_id) => self.file_actions(ui, snapshot, &file_id),
+                ObserveSelection::Symbol(symbol_id) => self.symbol_actions(ui, snapshot, &symbol_id),
+                ObserveSelection::Reference(edge_id)
+                | ObserveSelection::UnresolvedReference(edge_id) => {
+                    self.reference_actions(ui, snapshot, &edge_id);
+                }
+            });
+    }
+
+    pub(super) fn poll_observe_clipboard(&mut self, context: &egui::Context) {
+        let Some(result) = self.observe.clipboard_job.poll() else {
+            return;
+        };
+        match result {
+            Ok(ClipboardResult { text, message }) => {
+                context.copy_text(text);
+                self.observe.action_message = Some(message);
+            }
+            Err(error) => self.observe.action_message = Some(error),
+        }
+        context.request_repaint();
+    }
+
+    fn empty_actions_panel(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Select a node or dependency link.").color(MUTED));
+        ui.add_space(8.0);
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "Files and folders expose navigation, clipboard, and guarded file-management actions. Inferred links expose confidence corrections.",
+                )
+                .small()
+                .color(MUTED),
+            )
+            .wrap(),
+        );
+        let saved = self.observe.settings.reference_corrections.clone();
+        if saved.is_empty() {
+            return;
+        }
+        ui.add_space(12.0);
+        egui::CollapsingHeader::new(format!("Saved link corrections ({})", saved.len()))
+            .default_open(false)
+            .show(ui, |ui| {
+                for correction in saved {
+                    let summary = if correction.suppressed {
+                        "suppressed"
+                    } else if correction.target_symbol_id.is_some() {
+                        "retargeted"
+                    } else {
+                        "confidence override"
+                    };
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{} · {} · {:.0}%",
+                                &correction.edge_id[..correction.edge_id.len().min(8)],
+                                summary,
+                                correction.confidence.score() * 100.0,
+                            ))
+                            .small()
+                            .monospace(),
+                        )
+                        .wrap(),
+                    );
+                    if ui.small_button("Remove correction").clicked() {
+                        self.clear_reference_correction(&correction.edge_id);
+                    }
+                    ui.add_space(5.0);
+                }
+            });
+    }
+
+    fn directory_actions(&mut self, ui: &mut egui::Ui, snapshot: &ProjectSnapshot, path: &Path) {
+        self.selection_heading(ui, display_directory(path), "Folder", Confidence::Exact);
+        ui.add(
+            egui::Label::new(
+                RichText::new("Physical containment comes directly from the filesystem.")
+                    .small()
+                    .color(MUTED),
+            )
+            .wrap(),
+        );
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Copy path").clicked() {
+                ui.ctx().copy_text(self.display_project_path(path));
+                self.observe.action_message = Some("Folder path copied.".to_owned());
+            }
+            if ui.button("Reveal in file manager").clicked() {
+                let result = self.reveal_project_path(path);
+                self.record_action_result(result, "Opened the folder.");
+            }
+            if ui.button("Copy folder listing").clicked() {
+                self.start_clipboard_export(ClipboardRequest::FolderManifest {
+                    directory: path.to_path_buf(),
+                    files: files_in_directory(snapshot, path),
+                });
+            }
+            if ui.button("Copy all text files").clicked() {
+                self.start_clipboard_export(ClipboardRequest::FolderText {
+                    directory: path.to_path_buf(),
+                    files: files_in_directory(snapshot, path),
+                });
+            }
+        });
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Focus this folder").clicked() {
+                self.observe.focus_path = path.to_path_buf();
+                self.observe.settings.observe.view = ObserveViewKind::Topology;
+                self.observe.reset_camera();
+                self.persist_observe_settings(false);
+            }
+            if ui.button("Show project root").clicked() {
+                self.observe.focus_path = PathBuf::new();
+                self.observe.selection = Some(ObserveSelection::Directory(PathBuf::new()));
+                self.observe.reset_camera();
+            }
+        });
+        self.file_management(ui, path, true);
+    }
+
+    fn file_actions(&mut self, ui: &mut egui::Ui, snapshot: &ProjectSnapshot, file_id: &str) {
+        let Some(file) = snapshot.file(file_id) else {
+            ui.label("The selected file is no longer present.");
+            return;
+        };
+        self.selection_heading(
+            ui,
+            file.relative_path.display().to_string(),
+            file.language.display_name(),
+            Confidence::Exact,
+        );
+        ui.horizontal_wrapped(|ui| {
+            widgets::badge(ui, &format!("{} lines", file.total_lines), ACCENT);
+            widgets::badge(ui, &format!("{} functions", file.function_count), ACCENT);
+            widgets::badge(ui, &format!("complexity {}", file.complexity), ACCENT);
+        });
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Open in editor").clicked() {
+                self.open_in_editor(&file.relative_path);
+            }
+            if ui.button("Copy file contents").clicked() {
+                self.start_clipboard_export(ClipboardRequest::FileText(file.relative_path.clone()));
+            }
+            if ui.button("Copy path").clicked() {
+                ui.ctx().copy_text(self.display_project_path(&file.relative_path));
+                self.observe.action_message = Some("File path copied.".to_owned());
+            }
+            if ui.button("Reveal in file manager").clicked() {
+                let result = self.reveal_project_path(&file.relative_path);
+                self.record_action_result(result, "Opened the containing folder.");
+            }
+        });
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Show symbols").clicked() {
+                self.observe.set_view(ObserveViewKind::Symbols);
+                self.persist_observe_settings(false);
+            }
+            if ui.button("Show dependencies").clicked() {
+                self.observe.set_view(ObserveViewKind::Dependencies);
+                self.persist_observe_settings(false);
+            }
+        });
+        self.file_management(ui, &file.relative_path, false);
+    }
+
+    fn symbol_actions(&mut self, ui: &mut egui::Ui, snapshot: &ProjectSnapshot, symbol_id: &str) {
+        let Some(symbol) = snapshot.symbols.iter().find(|symbol| symbol.id == symbol_id) else {
+            ui.label("The selected symbol is no longer present.");
+            return;
+        };
+        self.selection_heading(
+            ui,
+            symbol.name.clone(),
+            &format!("{:?} · {:?}", symbol.kind, symbol.visibility),
+            Confidence::Exact,
+        );
+        ui.add(egui::Label::new(RichText::new(&symbol.signature).monospace()).wrap());
+        ui.label(format!(
+            "Lines {}–{} · complexity {}",
+            symbol.range.start_line, symbol.range.end_line, symbol.complexity
+        ));
+        let incoming = snapshot
+            .references
+            .iter()
+            .filter(|edge| edge.target_symbol.as_deref() == Some(symbol.id.as_str()))
+            .count();
+        let outgoing = snapshot
+            .references
+            .iter()
+            .filter(|edge| edge.source_symbol.as_deref() == Some(symbol.id.as_str()))
+            .count();
+        ui.label(format!("{incoming} incoming · {outgoing} outgoing references"));
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Copy signature").clicked() {
+                ui.ctx().copy_text(symbol.signature.clone());
+                self.observe.action_message = Some("Symbol signature copied.".to_owned());
+            }
+            if let Some(file) = snapshot.file(&symbol.file_id) {
+                if ui.button("Open containing file").clicked() {
+                    self.open_in_editor(&file.relative_path);
+                }
+                if ui.button("Copy file path").clicked() {
+                    ui.ctx().copy_text(self.display_project_path(&file.relative_path));
+                    self.observe.action_message = Some("Containing file path copied.".to_owned());
+                }
+            }
+        });
+    }
+
+    pub(super) fn selection_heading(
+        &self,
+        ui: &mut egui::Ui,
+        title: String,
+        kind: &str,
+        confidence: Confidence,
+    ) {
+        ui.add(egui::Label::new(RichText::new(title).size(17.0).strong()).wrap());
+        ui.label(RichText::new(kind).color(MUTED));
+        widgets::confidence_badge(ui, confidence);
+    }
+
+    fn start_clipboard_export(&mut self, request: ClipboardRequest) {
+        let Some(root) = self.root.clone() else {
+            self.observe.action_message = Some("No project is open.".to_owned());
+            return;
+        };
+        match self.observe.clipboard_job.start(root, request) {
+            Ok(()) => self.observe.action_message = Some("Preparing clipboard export…".to_owned()),
+            Err(error) => self.observe.action_message = Some(error),
+        }
+    }
+
+    fn open_in_editor(&mut self, relative: &Path) {
+        self.load_editor(relative);
+        self.current_view = View::Editor;
+    }
+
+    fn display_project_path(&self, relative: &Path) -> String {
+        self.root.as_ref().map_or_else(
+            || relative.display().to_string(),
+            |root| root.join(relative).display().to_string(),
+        )
+    }
+
+    fn record_action_result(&mut self, result: Result<(), String>, success: &str) {
+        self.observe.action_message = Some(match result {
+            Ok(()) => success.to_owned(),
+            Err(error) => error,
+        });
+    }
+}
+
+fn files_in_directory(snapshot: &ProjectSnapshot, directory: &Path) -> Vec<PathBuf> {
+    snapshot
+        .files
+        .iter()
+        .filter(|file| file.relative_path.starts_with(directory))
+        .map(|file| file.relative_path.clone())
+        .collect()
+}
+
+fn display_directory(path: &Path) -> String {
+    if path.as_os_str().is_empty() {
+        "Project root".to_owned()
+    } else {
+        path.display().to_string()
+    }
+}

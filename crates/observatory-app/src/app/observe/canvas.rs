@@ -47,42 +47,46 @@ pub(crate) fn show(
         .map(|node| (node.id.as_str(), node_center(rect, state, node)))
         .collect::<HashMap<_, _>>();
 
-    let pointer = ui.input(|input| input.pointer.hover_pos());
-    let primary_clicked = ui.input(|input| input.pointer.primary_clicked());
-    let mut selected_edge = None;
-    for edge in &graph.edges {
-        let (Some(from), Some(to)) = (positions.get(edge.from.as_str()), positions.get(edge.to.as_str())) else {
-            continue;
-        };
-        let color = confidence_color(edge.confidence);
-        painter.line_segment(
-            [*from, *to],
-            Stroke::new(1.5_f32, color.gamma_multiply(0.78)),
-        );
-        paint_arrow_head(&painter, *from, *to, color.gamma_multiply(0.78));
-        let middle = Pos2::new((from.x + to.x) * 0.5, (from.y + to.y) * 0.5);
-        if edge.id.is_some() {
-            painter.text(
-                middle,
-                Align2::CENTER_CENTER,
-                format!(
-                    "{} · {:.0}%",
-                    truncate(&edge.label, 14),
-                    edge.confidence.score() * 100.0,
-                ),
-                FontId::proportional(10.0),
-                color,
+    if state.settings.observe.show_connections {
+        let pointer = ui.input(|input| input.pointer.hover_pos());
+        let primary_clicked = ui.input(|input| input.pointer.primary_clicked());
+        let mut selected_edge = None;
+        for edge in &graph.edges {
+            let (Some(from), Some(to)) =
+                (positions.get(edge.from.as_str()), positions.get(edge.to.as_str()))
+            else {
+                continue;
+            };
+            let color = confidence_color(edge.confidence);
+            painter.line_segment(
+                [*from, *to],
+                Stroke::new(1.5_f32, color.gamma_multiply(0.78)),
             );
+            paint_arrow_head(&painter, *from, *to, color.gamma_multiply(0.78));
+            let middle = Pos2::new((from.x + to.x) * 0.5, (from.y + to.y) * 0.5);
+            if edge.id.is_some() {
+                painter.text(
+                    middle,
+                    Align2::CENTER_CENTER,
+                    format!(
+                        "{} · {:.0}%",
+                        truncate(&edge.label, 14),
+                        edge.confidence.score() * 100.0,
+                    ),
+                    FontId::proportional(10.0),
+                    color,
+                );
+            }
+            if primary_clicked
+                && edge.id.is_some()
+                && pointer.is_some_and(|pointer| distance_to_segment(pointer, *from, *to) <= 7.0)
+            {
+                selected_edge = edge.id.clone();
+            }
         }
-        if primary_clicked
-            && edge.id.is_some()
-            && pointer.is_some_and(|pointer| distance_to_segment(pointer, *from, *to) <= 7.0)
-        {
-            selected_edge = edge.id.clone();
+        if let Some(edge_id) = selected_edge {
+            state.selection = Some(ObserveSelection::Reference(edge_id));
         }
-    }
-    if let Some(edge_id) = selected_edge {
-        state.selection = Some(ObserveSelection::Reference(edge_id));
     }
 
     for node in &graph.nodes {
@@ -148,18 +152,12 @@ pub(crate) fn show(
             ui.make_persistent_id(("observe-node", &node.id)),
             Sense::click(),
         );
-        if node_response.clicked() {
+        if node_response.double_clicked() && node.kind == VisualNodeKind::File {
+            state.pending_open_file = node.file_id.clone();
+        } else if node_response.clicked() {
             state.selection = match node.kind {
                 VisualNodeKind::Project => node.path.clone().map(ObserveSelection::Directory),
-                VisualNodeKind::Directory => {
-                    if let Some(path) = node.path.clone() {
-                        state.focus_path = path.clone();
-                        state.reset_camera();
-                        Some(ObserveSelection::Directory(path))
-                    } else {
-                        None
-                    }
-                }
+                VisualNodeKind::Directory => select_directory(state, node.path.clone()),
                 VisualNodeKind::File => node.file_id.clone().map(ObserveSelection::File),
                 VisualNodeKind::Container | VisualNodeKind::Symbol => {
                     node.symbol_id.clone().map(ObserveSelection::Symbol)
@@ -175,10 +173,36 @@ pub(crate) fn show(
     painter.text(
         rect.left_bottom() + Vec2::new(12.0, -12.0),
         Align2::LEFT_BOTTOM,
-        "Drag to pan · wheel to zoom · click nodes and links to inspect",
+        if state.settings.observe.show_connections {
+            "Drag to pan · wheel to zoom · click to select · double-click files to edit"
+        } else {
+            "Drag to pan · wheel to zoom · click to select · connecting lines hidden"
+        },
         FontId::proportional(11.0),
         MUTED,
     );
+}
+
+
+fn select_directory(state: &mut ObserveState, path: Option<std::path::PathBuf>) -> Option<ObserveSelection> {
+    let path = path?;
+    if state.settings.observe.expand_in_place {
+        let relative_depth = path
+            .strip_prefix(&state.focus_path)
+            .map_or(0, |relative| relative.components().count());
+        state.settings.observe.depth = state
+            .settings
+            .observe
+            .depth
+            .max(relative_depth.saturating_add(1))
+            .min(64);
+        state.settings_dirty = true;
+        state.reset_camera();
+    } else {
+        state.focus_path = path.clone();
+        state.reset_camera();
+    }
+    Some(ObserveSelection::Directory(path))
 }
 
 fn paint_arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32) {
