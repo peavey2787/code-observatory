@@ -4,7 +4,7 @@ use eframe::egui::{self, RichText};
 use observatory_project_state::{ObserveColors, ObserveVisibility};
 
 use super::{
-    model::{VisualGraph, VisualNode},
+    model::VisualGraph,
     palette::{self, NodeCategory},
 };
 use crate::theme::MUTED;
