@@ -33,18 +33,6 @@ pub(crate) fn show(
     if response.dragged() {
         state.pan += ui.input(|input| input.pointer.delta());
     }
-    if response.hovered() {
-        let scroll = ui.input(|input| input.raw_scroll_delta.y);
-        if scroll.abs() > f32::EPSILON {
-            let old_zoom = state.zoom;
-            state.zoom = (state.zoom * (1.0 + scroll * 0.0015)).clamp(0.45, 2.2);
-            if let Some(pointer) = ui.input(|input| input.pointer.hover_pos()) {
-                let local = pointer - rect.min - state.pan;
-                state.pan += local * (1.0 - state.zoom / old_zoom);
-            }
-        }
-    }
-
     paint_depth_bands(&painter, rect, state, &canvas_layout);
 
     let positions = graph
@@ -73,9 +61,9 @@ pub(crate) fn show(
         rect.left_bottom() + Vec2::new(12.0, -12.0),
         Align2::LEFT_BOTTOM,
         if state.settings.observe.show_connections {
-            "Drag to pan · wheel to zoom · click to select · double-click files to edit"
+            "Drag to pan · use the zoom controls above · click to select · double-click files to edit"
         } else {
-            "Drag to pan · wheel to zoom · click to select · connecting lines hidden"
+            "Drag to pan · use the zoom controls above · click to select · connecting lines hidden"
         },
         FontId::proportional(11.0),
         MUTED,
@@ -194,7 +182,8 @@ fn paint_node(
         VisualNodeKind::Symbol => "ƒ",
         VisualNodeKind::Unresolved => "?",
     };
-    let text_scale = state.zoom.clamp(0.72, 1.25);
+    let text_scale = state.zoom;
+    let text_painter = painter.with_clip_rect(node_rect.shrink(5.0 * state.zoom));
     let left = node_rect.left() + 10.0 * state.zoom;
     let mut top = node_rect.top() + 9.0 * state.zoom;
     for (index, line) in geometry.label_lines.iter().enumerate() {
@@ -203,7 +192,7 @@ fn paint_node(
         } else {
             format!("   {line}")
         };
-        painter.text(
+        text_painter.text(
             Pos2::new(left, top),
             Align2::LEFT_TOP,
             text,
@@ -214,7 +203,7 @@ fn paint_node(
     }
     top += 3.0 * state.zoom;
     for line in &geometry.detail_lines {
-        painter.text(
+        text_painter.text(
             Pos2::new(left, top),
             Align2::LEFT_TOP,
             line,
@@ -223,7 +212,7 @@ fn paint_node(
         );
         top += 13.0 * state.zoom;
     }
-    painter.text(
+    text_painter.text(
         node_rect.right_bottom() - Vec2::new(7.0, 5.0),
         Align2::RIGHT_BOTTOM,
         format!("{:.0}%", node.confidence.score() * 100.0),
@@ -264,8 +253,8 @@ fn select_directory(
         let relative_depth = path
             .strip_prefix(&state.focus_path)
             .map_or(0, |relative| relative.components().count());
-        state.settings.observe.depth =
-            next_progressive_depth(state.settings.observe.depth, relative_depth);
+        state.progressive_path = path.clone();
+        state.settings.observe.depth = next_progressive_depth(relative_depth);
         state.settings_dirty = true;
         state.reset_camera();
     } else {
@@ -275,10 +264,8 @@ fn select_directory(
     Some(ObserveSelection::Directory(path))
 }
 
-fn next_progressive_depth(current_depth: usize, selected_relative_depth: usize) -> usize {
-    current_depth
-        .max(selected_relative_depth.saturating_add(2))
-        .min(64)
+fn next_progressive_depth(selected_relative_depth: usize) -> usize {
+    selected_relative_depth.saturating_add(2).clamp(1, 64)
 }
 
 fn paint_arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32) {
@@ -369,9 +356,9 @@ mod tests {
     use super::next_progressive_depth;
 
     #[test]
-    fn progressive_clicks_reveal_exactly_the_next_level() {
-        assert_eq!(next_progressive_depth(1, 0), 2);
-        assert_eq!(next_progressive_depth(2, 1), 3);
-        assert_eq!(next_progressive_depth(5, 1), 5);
+    fn progressive_clicks_replace_stale_deeper_levels() {
+        assert_eq!(next_progressive_depth(0), 2);
+        assert_eq!(next_progressive_depth(1), 3);
+        assert_eq!(next_progressive_depth(2), 4);
     }
 }

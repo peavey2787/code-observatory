@@ -53,6 +53,9 @@ grep -Fq 'fitting_columns' "$LAYOUT"
 grep -Fq 'nodes.chunks(columns)' "$LAYOUT"
 grep -Fq 'wrap_text' "$LAYOUT"
 grep -Fq 'paint_depth_bands' "$CANVAS"
+grep -Fq 'The mouse wheel scrolls the page; zoom changes only here.' "$OBSERVE"
+! grep -Fq 'raw_scroll_delta' "$CANVAS"
+! grep -Fq 'wheel to zoom' "$CANVAS"
 
 python3 - <<'PY'
 from pathlib import Path

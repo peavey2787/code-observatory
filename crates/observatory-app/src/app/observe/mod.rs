@@ -199,6 +199,7 @@ impl ObservatoryApp {
                 preferences_changed = true;
                 if self.observe.settings.observe.progressive_tree {
                     self.observe.focus_path = std::path::PathBuf::new();
+                    self.observe.progressive_path = std::path::PathBuf::new();
                     self.observe.selection =
                         Some(ObserveSelection::Directory(std::path::PathBuf::new()));
                     self.observe.settings.observe.depth = 1;
@@ -244,12 +245,14 @@ impl ObservatoryApp {
                     Some(ObserveSelection::Directory(std::path::PathBuf::new()));
                 self.observe.settings.observe.depth =
                     topology::maximum_depth(snapshot, &self.observe.focus_path);
-                self.observe.settings.observe.progressive_tree = true;
+                self.observe.settings.observe.progressive_tree = false;
+                self.observe.progressive_path = std::path::PathBuf::new();
                 self.observe.reset_camera();
                 preferences_changed = true;
             }
             if ui.button("Project root").clicked() {
                 self.observe.focus_path = std::path::PathBuf::new();
+                self.observe.progressive_path = std::path::PathBuf::new();
                 self.observe.selection =
                     Some(ObserveSelection::Directory(std::path::PathBuf::new()));
                 if self.observe.settings.observe.progressive_tree {
@@ -301,6 +304,26 @@ impl ObservatoryApp {
                     )
                     .wrap(),
                 );
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Zoom out").clicked() {
+                        self.observe.zoom = (self.observe.zoom / 1.15).clamp(0.45, 2.2);
+                        self.observe.fit_requested = false;
+                    }
+                    ui.label(format!("{:.0}%", self.observe.zoom * 100.0));
+                    if ui.button("Zoom in").clicked() {
+                        self.observe.zoom = (self.observe.zoom * 1.15).clamp(0.45, 2.2);
+                        self.observe.fit_requested = false;
+                    }
+                    if ui.button("Fit graph").clicked() {
+                        self.observe.reset_camera();
+                    }
+                    ui.label(
+                        RichText::new("The mouse wheel scrolls the page; zoom changes only here.")
+                            .small()
+                            .color(MUTED),
+                    );
+                });
                 ui.add_space(6.0);
                 let canvas_height = if ui.available_width() < 600.0 {
                     420.0_f32
@@ -397,7 +420,9 @@ impl ObservatoryApp {
         match action {
             breadcrumbs::BreadcrumbAction::FocusDirectory(path) => {
                 self.observe.settings.observe.view = ObserveViewKind::Topology;
+                self.observe.settings.observe.progressive_tree = false;
                 self.observe.focus_path = path.clone();
+                self.observe.progressive_path = std::path::PathBuf::new();
                 self.observe.selection = Some(ObserveSelection::Directory(path));
                 self.observe.reset_camera();
                 self.persist_observe_settings(false);
@@ -417,6 +442,11 @@ impl ObservatoryApp {
                 &self.observe.focus_path,
                 self.observe.settings.observe.depth,
                 &self.observe.search,
+                self.observe
+                    .settings
+                    .observe
+                    .progressive_tree
+                    .then_some(self.observe.progressive_path.as_path()),
             ),
             ObserveViewKind::Symbols => symbols::build(
                 snapshot,

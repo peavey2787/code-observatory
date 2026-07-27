@@ -15,6 +15,10 @@ const MINIMUM_NODE_WIDTH: f32 = 150.0;
 const MINIMUM_NODE_HEIGHT: f32 = 76.0;
 const LABEL_LINE_HEIGHT: f32 = 16.0;
 const DETAIL_LINE_HEIGHT: f32 = 13.0;
+const LABEL_CHARACTER_WIDTH: f32 = 9.2;
+const DETAIL_CHARACTER_WIDTH: f32 = 7.2;
+const LABEL_HORIZONTAL_RESERVE: f32 = 78.0;
+const DETAIL_HORIZONTAL_RESERVE: f32 = 34.0;
 
 #[derive(Debug, Clone)]
 pub(crate) struct NodeGeometry {
@@ -128,13 +132,17 @@ struct PreparedNode {
 }
 
 fn prepare_node(node: &VisualNode, width: f32) -> PreparedNode {
-    let label_characters = ((width - 48.0) / 7.4).floor().max(10.0) as usize;
-    let detail_characters = ((width - 24.0) / 6.3).floor().max(12.0) as usize;
-    let label_lines = wrap_text(&node.label, label_characters, 6);
-    let detail_lines = wrap_text(&node.detail, detail_characters, 4);
+    let label_characters = ((width - LABEL_HORIZONTAL_RESERVE) / LABEL_CHARACTER_WIDTH)
+        .floor()
+        .max(8.0) as usize;
+    let detail_characters = ((width - DETAIL_HORIZONTAL_RESERVE) / DETAIL_CHARACTER_WIDTH)
+        .floor()
+        .max(10.0) as usize;
+    let label_lines = wrap_text(&node.label, label_characters, 12);
+    let detail_lines = wrap_text(&node.detail, detail_characters, 8);
     let text_height = label_lines.len() as f32 * LABEL_LINE_HEIGHT
         + detail_lines.len() as f32 * DETAIL_LINE_HEIGHT;
-    let height = (text_height + 36.0).max(MINIMUM_NODE_HEIGHT);
+    let height = (text_height + 50.0).max(MINIMUM_NODE_HEIGHT);
     PreparedNode {
         id: node.id.clone(),
         height,

@@ -76,12 +76,19 @@ grep -Fq 'state.settings.observe.show_connections' "$CANVAS"
 grep -Fq 'state.settings.observe.progressive_tree' "$CANVAS"
 grep -Fq 'VisualNodeKind::Project | VisualNodeKind::Directory' "$CANVAS"
 grep -Fq 'next_progressive_depth' "$CANVAS"
+grep -Fq 'state.progressive_path = path.clone();' "$CANVAS"
+grep -Fq 'progressive_clicks_replace_stale_deeper_levels' "$CANVAS"
+grep -Fq 'progressive_parent_path' crates/observatory-app/src/app/observe/topology.rs
+grep -Fq 'changing_a_branch_replaces_the_next_level_parent' crates/observatory-app/src/app/observe/topology.rs
 grep -Fq 'depth.saturating_sub(1)' crates/observatory-app/src/app/observe/topology.rs
 grep -Fq 'depth_one_shows_only_the_project_root' crates/observatory-app/src/app/observe/topology.rs
 grep -Fq 'node_response.double_clicked()' "$CANVAS"
 grep -Fq 'state.pending_open_file' "$CANVAS"
 
 grep -Fq 'wrap_text(&node.label' "$LAYOUT"
+grep -Fq 'wrap_text(&node.label, label_characters, 12)' "$LAYOUT"
+grep -Fq 'painter.with_clip_rect' "$CANVAS"
+grep -Fq 'let text_scale = state.zoom;' "$CANVAS"
 grep -Fq 'long_unbroken_names_wrap_instead_of_escaping_nodes' "$LAYOUT"
 grep -Fq 'responsive_levels_wrap_to_the_available_width' "$LAYOUT"
 grep -Fq 'Depth {}' "$LAYOUT"
