@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use eframe::egui::{self, RichText};
 
 use super::{ObservatoryApp, View};
@@ -110,12 +112,44 @@ impl ObservatoryApp {
                                     .wrap(),
                                 );
                             }
-                            if alert.evidence.file_id.is_some()
+                            if let Some(file_id) = alert.evidence.file_id.as_ref()
                                 && ui.small_button("Show in Observe").clicked()
                             {
-                                self.selected_file = alert.evidence.file_id.clone();
-                                self.selected_symbol = alert.evidence.symbol_id.clone();
-                                self.current_view = View::Observe;
+                                if let Some(file) = snapshot.file(file_id) {
+                                    self.selected_file = Some(file.id.clone());
+                                    self.selected_symbol = alert.evidence.symbol_id.clone();
+                                    self.observe.search.clear();
+                                    self.observe.force_visible_path =
+                                        Some(file.relative_path.clone());
+                                    self.observe.settings.observe.view =
+                                        observatory_project_state::ObserveViewKind::Topology;
+                                    self.observe.selection = Some(
+                                        crate::app::observe::ObserveSelection::File(
+                                            file.id.clone(),
+                                        ),
+                                    );
+                                    if self.observe.settings.observe.progressive_tree {
+                                        self.observe.focus_path = std::path::PathBuf::new();
+                                        self.observe.progressive_path =
+                                            file.relative_path.clone();
+                                        self.observe.progressive_visible_depth = file
+                                            .relative_path
+                                            .components()
+                                            .count()
+                                            .saturating_add(1);
+                                    } else {
+                                        self.observe.focus_path = file
+                                            .relative_path
+                                            .parent()
+                                            .map_or_else(
+                                                std::path::PathBuf::new,
+                                                Path::to_path_buf,
+                                            );
+                                        self.observe.settings.observe.layers_shown = 1;
+                                    }
+                                    self.observe.reset_camera();
+                                    self.current_view = View::Observe;
+                                }
                             }
                         });
                     });

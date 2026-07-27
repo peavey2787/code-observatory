@@ -1,24 +1,30 @@
 use std::collections::{BTreeMap, HashMap};
 
 use eframe::egui::{Pos2, Rect, Vec2};
+use observatory_project_state::{CustomFileCategory, DepthAppearance, RgbColor};
 
-use super::model::{VisualGraph, VisualNode};
+use super::{
+    model::{VisualGraph, VisualNode},
+    palette,
+};
 
 const OUTER_PADDING: f32 = 18.0;
 const BAND_PADDING: f32 = 14.0;
-const BAND_HEADER: f32 = 30.0;
+const BAND_HEADER_PADDING: f32 = 16.0;
+const BAND_LABEL_LINE: f32 = 15.0;
+const BAND_DESCRIPTION_LINE: f32 = 14.0;
 const HORIZONTAL_GAP: f32 = 16.0;
 const VERTICAL_GAP: f32 = 14.0;
 const BAND_GAP: f32 = 18.0;
-const PREFERRED_NODE_WIDTH: f32 = 232.0;
-const MINIMUM_NODE_WIDTH: f32 = 150.0;
-const MINIMUM_NODE_HEIGHT: f32 = 76.0;
+const PREFERRED_NODE_WIDTH: f32 = 264.0;
+const MINIMUM_NODE_WIDTH: f32 = 176.0;
+const MINIMUM_NODE_HEIGHT: f32 = 82.0;
 const LABEL_LINE_HEIGHT: f32 = 16.0;
 const DETAIL_LINE_HEIGHT: f32 = 13.0;
-const LABEL_CHARACTER_WIDTH: f32 = 9.2;
-const DETAIL_CHARACTER_WIDTH: f32 = 7.2;
-const LABEL_HORIZONTAL_RESERVE: f32 = 78.0;
-const DETAIL_HORIZONTAL_RESERVE: f32 = 34.0;
+const LABEL_CHARACTER_WIDTH: f32 = 8.4;
+const DETAIL_CHARACTER_WIDTH: f32 = 7.0;
+const LABEL_HORIZONTAL_RESERVE: f32 = 72.0;
+const DETAIL_HORIZONTAL_RESERVE: f32 = 30.0;
 
 #[derive(Debug, Clone)]
 pub(crate) struct NodeGeometry {
@@ -28,19 +34,27 @@ pub(crate) struct NodeGeometry {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct LevelBand {
+pub(crate) struct DepthBand {
+    pub depth: usize,
     pub rect: Rect,
-    pub label: String,
+    pub label_lines: Vec<String>,
+    pub description_lines: Vec<String>,
+    pub color: Option<RgbColor>,
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct CanvasLayout {
     pub nodes: HashMap<String, NodeGeometry>,
-    pub bands: Vec<LevelBand>,
+    pub bands: Vec<DepthBand>,
     pub bounds: Rect,
 }
 
-pub(crate) fn build(viewport_width: f32, graph: &VisualGraph) -> CanvasLayout {
+pub(crate) fn build(
+    viewport_width: f32,
+    graph: &VisualGraph,
+    custom_categories: &[CustomFileCategory],
+    depth_appearances: &[DepthAppearance],
+) -> CanvasLayout {
     let logical_width = viewport_width.max(MINIMUM_NODE_WIDTH + OUTER_PADDING * 2.0);
     let content_width = (logical_width - OUTER_PADDING * 2.0).max(MINIMUM_NODE_WIDTH);
     let node_area_width = (content_width - BAND_PADDING * 2.0).max(MINIMUM_NODE_WIDTH);
@@ -55,8 +69,14 @@ pub(crate) fn build(viewport_width: f32, graph: &VisualGraph) -> CanvasLayout {
     }
     for nodes in levels.values_mut() {
         nodes.sort_by(|left, right| {
-            left.x
-                .total_cmp(&right.x)
+            palette::sort_rank(left, custom_categories)
+                .cmp(&palette::sort_rank(right, custom_categories))
+                .then_with(|| left.x.total_cmp(&right.x))
+                .then_with(|| {
+                    left.label
+                        .to_ascii_lowercase()
+                        .cmp(&right.label.to_ascii_lowercase())
+                })
                 .then_with(|| left.id.cmp(&right.id))
         });
     }
@@ -65,9 +85,29 @@ pub(crate) fn build(viewport_width: f32, graph: &VisualGraph) -> CanvasLayout {
     let mut bands = Vec::new();
     let mut band_top = OUTER_PADDING;
     for (display_level, nodes) in levels.values().enumerate() {
+        let depth = display_level + 1;
+        let appearance = depth_appearances
+            .iter()
+            .find(|appearance| appearance.depth == depth);
         let band_left = OUTER_PADDING;
         let band_right = logical_width - OUTER_PADDING;
-        let mut row_top = band_top + BAND_HEADER + BAND_PADDING;
+        let header_text_width = (band_right - band_left - 24.0).max(80.0);
+        let header_characters = (header_text_width / 7.0).floor().max(12.0) as usize;
+        let name = appearance
+            .map(|appearance| appearance.name.trim())
+            .filter(|name| !name.is_empty());
+        let label = name.map_or_else(
+            || format!("Depth {depth}"),
+            |name| format!("Depth {depth} · {name}"),
+        );
+        let label_lines = wrap_text(&label, header_characters, 3);
+        let description_lines = appearance.map_or_else(Vec::new, |appearance| {
+            wrap_text(&appearance.description, header_characters, 6)
+        });
+        let header_height = BAND_HEADER_PADDING
+            + label_lines.len() as f32 * BAND_LABEL_LINE
+            + description_lines.len() as f32 * BAND_DESCRIPTION_LINE;
+        let mut row_top = band_top + header_height + BAND_PADDING;
 
         for row in nodes.chunks(columns) {
             let prepared = row
@@ -100,12 +140,15 @@ pub(crate) fn build(viewport_width: f32, graph: &VisualGraph) -> CanvasLayout {
         }
 
         let band_bottom = row_top - VERTICAL_GAP + BAND_PADDING;
-        bands.push(LevelBand {
+        bands.push(DepthBand {
+            depth,
             rect: Rect::from_min_max(
                 Pos2::new(band_left, band_top),
                 Pos2::new(band_right, band_bottom),
             ),
-            label: format!("Depth {}", display_level + 1),
+            label_lines,
+            description_lines,
+            color: appearance.map(|appearance| appearance.color),
         });
         band_top = band_bottom + BAND_GAP;
     }
@@ -138,11 +181,11 @@ fn prepare_node(node: &VisualNode, width: f32) -> PreparedNode {
     let detail_characters = ((width - DETAIL_HORIZONTAL_RESERVE) / DETAIL_CHARACTER_WIDTH)
         .floor()
         .max(10.0) as usize;
-    let label_lines = wrap_text(&node.label, label_characters, 12);
-    let detail_lines = wrap_text(&node.detail, detail_characters, 8);
+    let label_lines = wrap_text(&node.label, label_characters, 16);
+    let detail_lines = wrap_text(&node.detail, detail_characters, 10);
     let text_height = label_lines.len() as f32 * LABEL_LINE_HEIGHT
         + detail_lines.len() as f32 * DETAIL_LINE_HEIGHT;
-    let height = (text_height + 50.0).max(MINIMUM_NODE_HEIGHT);
+    let height = (text_height + 54.0).max(MINIMUM_NODE_HEIGHT);
     PreparedNode {
         id: node.id.clone(),
         height,
@@ -187,7 +230,7 @@ fn wrap_text(value: &str, maximum_characters: usize, maximum_lines: usize) -> Ve
         lines.truncate(maximum_lines);
         if let Some(last) = lines.last_mut() {
             if last.chars().count() >= maximum {
-                last.pop();
+                let _ = last.pop();
             }
             last.push('…');
         }
@@ -197,7 +240,11 @@ fn wrap_text(value: &str, maximum_characters: usize, maximum_lines: usize) -> Ve
 
 #[cfg(test)]
 mod tests {
-    use super::{fitting_columns, wrap_text};
+    use std::path::PathBuf;
+
+    use observatory_domain::Confidence;
+    use super::{build, fitting_columns, wrap_text};
+    use crate::app::observe::model::{VisualGraph, VisualNode, VisualNodeKind};
 
     #[test]
     fn responsive_levels_wrap_to_the_available_width() {
@@ -208,8 +255,37 @@ mod tests {
 
     #[test]
     fn long_unbroken_names_wrap_instead_of_escaping_nodes() {
-        let lines = wrap_text("an-extremely-long-file-name-without-spaces.rs", 12, 6);
+        let lines = wrap_text("an-extremely-long-file-name-without-spaces.rs", 12, 8);
         assert!(lines.len() > 1);
         assert!(lines.iter().all(|line| line.chars().count() <= 12));
+    }
+
+    #[test]
+    fn folders_and_readmes_are_grouped_first_at_every_depth() {
+        let node = |id: &str, label: &str, kind, path: &str| VisualNode {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            detail: String::new(),
+            x: 0.0,
+            y: 1.0,
+            kind,
+            confidence: Confidence::Exact,
+            path: Some(PathBuf::from(path)),
+            file_id: None,
+            symbol_id: None,
+        };
+        let graph = VisualGraph {
+            nodes: vec![
+                node("rust", "main.rs", VisualNodeKind::File, "main.rs"),
+                node("readme", "README.md", VisualNodeKind::File, "README.md"),
+                node("folder", "src", VisualNodeKind::Directory, "src"),
+            ],
+            edges: Vec::new(),
+        };
+        let layout = build(900.0, &graph, &[], &[]);
+        let folder = layout.nodes["folder"].rect.left();
+        let readme = layout.nodes["readme"].rect.left();
+        let rust = layout.nodes["rust"].rect.left();
+        assert!(folder < readme && readme < rust);
     }
 }

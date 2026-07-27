@@ -52,12 +52,15 @@ pub(crate) enum ObserveSelection {
     Symbol(SymbolId),
     Reference(String),
     UnresolvedReference(String),
+    Depth(usize),
 }
 
 pub(crate) struct ObserveState {
     pub settings: ProjectSettings,
     pub focus_path: PathBuf,
     pub progressive_path: PathBuf,
+    pub progressive_visible_depth: usize,
+    pub force_visible_path: Option<PathBuf>,
     pub search: String,
     pub pan: Vec2,
     pub zoom: f32,
@@ -92,6 +95,8 @@ impl ObserveState {
             settings,
             focus_path: PathBuf::new(),
             progressive_path: PathBuf::new(),
+            progressive_visible_depth: 1,
+            force_visible_path: None,
             search: String::new(),
             pan: Vec2::new(28.0, 36.0),
             zoom: 1.0,

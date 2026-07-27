@@ -3,6 +3,7 @@ mod settings;
 
 pub use paths::{ProjectStatePaths, ensure_project_state, project_state_paths};
 pub use settings::{
-    ObserveColors, ObservePreferences, ObserveViewKind, ObserveVisibility, ProjectSettings,
-    ReferenceCorrection, RgbColor, load_project_settings, save_project_settings,
+    CustomFileCategory, DepthAppearance, ObserveColors, ObservePreferences, ObserveViewKind,
+    ObserveVisibility, ProjectSettings, ReferenceCorrection, RgbColor, load_project_settings,
+    save_project_settings,
 };

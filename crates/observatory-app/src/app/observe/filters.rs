@@ -1,18 +1,39 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, path::Path};
 
 use eframe::egui::{self, RichText};
-use observatory_project_state::{ObserveColors, ObserveVisibility};
+use observatory_project_state::{CustomFileCategory, ObserveColors, ObserveVisibility};
 
 use super::{
     model::VisualGraph,
-    palette::{self, NodeCategory},
+    palette::{self, NodeCategory, NodeCategoryKey},
 };
 use crate::theme::MUTED;
 
-pub(crate) fn apply(mut graph: VisualGraph, visibility: &ObserveVisibility) -> VisualGraph {
-    graph
-        .nodes
-        .retain(|node| category_visible(palette::node_category(node), visibility));
+pub(crate) fn apply(
+    mut graph: VisualGraph,
+    visibility: &ObserveVisibility,
+    custom_categories: &[CustomFileCategory],
+    force_visible_path: Option<&Path>,
+) -> VisualGraph {
+    graph.nodes.retain(|node| {
+        let forced = force_visible_path.is_some_and(|forced_path| {
+            node.path.as_deref().is_some_and(|node_path| {
+                forced_path.starts_with(node_path)
+            })
+        });
+        let hidden_git_path = !visibility.git
+            && node
+                .path
+                .as_deref()
+                .is_some_and(palette::is_git_path);
+        forced
+            || (!hidden_git_path
+                && category_visible(
+                    palette::node_category(node, custom_categories),
+                    visibility,
+                    custom_categories,
+                ))
+    });
     let visible_ids = graph
         .nodes
         .iter()
@@ -28,6 +49,7 @@ pub(crate) fn show_category_toggles(
     ui: &mut egui::Ui,
     visibility: &mut ObserveVisibility,
     colors: &ObserveColors,
+    custom_categories: &mut [CustomFileCategory],
 ) -> bool {
     let mut changed = false;
     ui.label(RichText::new("Visible categories").strong());
@@ -48,27 +70,42 @@ pub(crate) fn show_category_toggles(
                 .changed();
         });
     }
+    for category in custom_categories {
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(palette::rgb_color(category.color), "■");
+            let label = if category.name.trim().is_empty() {
+                "Unnamed custom group"
+            } else {
+                category.name.as_str()
+            };
+            changed |= ui.checkbox(&mut category.visible, label).changed();
+        });
+    }
     changed
 }
 
-fn category_visible(category: NodeCategory, visibility: &ObserveVisibility) -> bool {
+fn category_visible(
+    category: NodeCategoryKey,
+    visibility: &ObserveVisibility,
+    custom_categories: &[CustomFileCategory],
+) -> bool {
     match category {
-        NodeCategory::Project => visibility.project,
-        NodeCategory::Folder => visibility.folders,
-        NodeCategory::Readme => visibility.readme,
-        NodeCategory::Git => visibility.git,
-        NodeCategory::Rust => visibility.rust,
-        NodeCategory::OtherFile => visibility.other_files,
-        NodeCategory::Container => visibility.containers,
-        NodeCategory::Symbol => visibility.symbols,
-        NodeCategory::Unresolved => visibility.unresolved,
+        NodeCategoryKey::BuiltIn(NodeCategory::Project) => visibility.project,
+        NodeCategoryKey::BuiltIn(NodeCategory::Folder) => visibility.folders,
+        NodeCategoryKey::BuiltIn(NodeCategory::Readme) => visibility.readme,
+        NodeCategoryKey::BuiltIn(NodeCategory::Git) => visibility.git,
+        NodeCategoryKey::BuiltIn(NodeCategory::Rust) => visibility.rust,
+        NodeCategoryKey::BuiltIn(NodeCategory::OtherFile) => visibility.other_files,
+        NodeCategoryKey::BuiltIn(NodeCategory::Container) => visibility.containers,
+        NodeCategoryKey::BuiltIn(NodeCategory::Symbol) => visibility.symbols,
+        NodeCategoryKey::BuiltIn(NodeCategory::Unresolved) => visibility.unresolved,
+        NodeCategoryKey::Custom(index) => custom_categories
+            .get(index)
+            .is_none_or(|category| category.visible),
     }
 }
 
-fn visibility_mut(
-    visibility: &mut ObserveVisibility,
-    category: NodeCategory,
-) -> &mut bool {
+fn visibility_mut(visibility: &mut ObserveVisibility, category: NodeCategory) -> &mut bool {
     match category {
         NodeCategory::Project => &mut visibility.project,
         NodeCategory::Folder => &mut visibility.folders,
@@ -87,7 +124,7 @@ mod tests {
     use std::path::PathBuf;
 
     use observatory_domain::Confidence;
-    use observatory_project_state::ObserveVisibility;
+    use observatory_project_state::{CustomFileCategory, ObserveVisibility};
 
     use super::apply;
     use crate::app::observe::model::{
@@ -133,8 +170,64 @@ mod tests {
         };
         let mut visibility = ObserveVisibility::default();
         visibility.git = false;
-        let filtered = apply(graph, &visibility);
+        let filtered = apply(graph, &visibility, &[], None);
         assert_eq!(filtered.nodes.len(), 1);
         assert!(filtered.edges.is_empty());
+    }
+
+    #[test]
+    fn hiding_git_removes_readmes_inside_github_metadata() {
+        let graph = VisualGraph {
+            nodes: vec![VisualNode {
+                id: "github-readme".to_owned(),
+                label: "README.md".to_owned(),
+                detail: String::new(),
+                x: 0.0,
+                y: 1.0,
+                kind: VisualNodeKind::File,
+                confidence: Confidence::Exact,
+                path: Some(PathBuf::from(".github/README.md")),
+                file_id: None,
+                symbol_id: None,
+            }],
+            edges: Vec::new(),
+        };
+        let visibility = ObserveVisibility {
+            git: false,
+            ..ObserveVisibility::default()
+        };
+        let filtered = apply(graph, &visibility, &[], None);
+        assert!(filtered.nodes.is_empty());
+    }
+
+    #[test]
+    fn hidden_custom_group_removes_matching_files() {
+        let graph = VisualGraph {
+            nodes: vec![VisualNode {
+                id: "config".to_owned(),
+                label: "app.yaml".to_owned(),
+                detail: String::new(),
+                x: 0.0,
+                y: 1.0,
+                kind: VisualNodeKind::File,
+                confidence: Confidence::Exact,
+                path: Some(PathBuf::from("app.yaml")),
+                file_id: None,
+                symbol_id: None,
+            }],
+            edges: Vec::new(),
+        };
+        let categories = vec![CustomFileCategory {
+            extensions: ".yaml".to_owned(),
+            visible: false,
+            ..CustomFileCategory::default()
+        }];
+        let filtered = apply(
+            graph,
+            &ObserveVisibility::default(),
+            &categories,
+            None,
+        );
+        assert!(filtered.nodes.is_empty());
     }
 }

@@ -24,7 +24,12 @@ pub(crate) fn show(
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 8.0, Color32::from_rgb(16, 19, 24));
 
-    let canvas_layout = layout::build(rect.width(), graph);
+    let canvas_layout = layout::build(
+        rect.width(),
+        graph,
+        &state.settings.observe.custom_file_categories,
+        &state.settings.observe.depth_appearances,
+    );
     if state.fit_requested {
         fit_layout(rect, &canvas_layout, state);
         state.fit_requested = false;
@@ -34,15 +39,18 @@ pub(crate) fn show(
         state.pan += ui.input(|input| input.pointer.delta());
     }
     paint_depth_bands(&painter, rect, state, &canvas_layout);
+    select_depth_band(ui, rect, state, &canvas_layout);
 
     let positions = graph
         .nodes
         .iter()
         .filter_map(|node| {
-            canvas_layout
-                .nodes
-                .get(&node.id)
-                .map(|geometry| (node.id.as_str(), transform_rect(rect, state, geometry.rect).center()))
+            canvas_layout.nodes.get(&node.id).map(|geometry| {
+                (
+                    node.id.as_str(),
+                    transform_rect(rect, state, geometry.rect).center(),
+                )
+            })
         })
         .collect::<HashMap<_, _>>();
 
@@ -56,18 +64,6 @@ pub(crate) fn show(
         };
         paint_node(ui, &painter, rect, state, colors, node, geometry);
     }
-
-    painter.text(
-        rect.left_bottom() + Vec2::new(12.0, -12.0),
-        Align2::LEFT_BOTTOM,
-        if state.settings.observe.show_connections {
-            "Drag to pan · use the zoom controls above · click to select · double-click files to edit"
-        } else {
-            "Drag to pan · use the zoom controls above · click to select · connecting lines hidden"
-        },
-        FontId::proportional(11.0),
-        MUTED,
-    );
 }
 
 fn paint_depth_bands(
@@ -78,25 +74,78 @@ fn paint_depth_bands(
 ) {
     for (index, band) in canvas_layout.bands.iter().enumerate() {
         let rect = transform_rect(canvas_rect, state, band.rect);
-        let fill = if index % 2 == 0 {
-            Color32::from_rgba_unmultiplied(255, 255, 255, 5)
-        } else {
-            Color32::from_rgba_unmultiplied(91, 168, 255, 6)
-        };
-        painter.rect_filled(rect, 9.0, fill);
+        let base = band.color.map_or_else(
+            || {
+                if index % 2 == 0 {
+                    Color32::from_rgb(145, 155, 173)
+                } else {
+                    Color32::from_rgb(91, 168, 255)
+                }
+            },
+            palette::rgb_color,
+        );
+        let selected = matches!(
+            state.selection.as_ref(),
+            Some(ObserveSelection::Depth(depth)) if *depth == band.depth
+        );
+        painter.rect_filled(rect, 9.0, base.gamma_multiply(if selected { 0.16 } else { 0.07 }));
         painter.rect_stroke(
             rect,
             9.0,
-            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(170, 184, 208, 54)),
+            Stroke::new(
+                if selected { 2.0_f32 } else { 1.0_f32 },
+                if selected {
+                    Color32::WHITE
+                } else {
+                    base.gamma_multiply(0.60)
+                },
+            ),
             StrokeKind::Inside,
         );
-        painter.text(
-            rect.left_top() + Vec2::new(12.0, 8.0),
-            Align2::LEFT_TOP,
-            &band.label,
-            FontId::proportional(11.0 * state.zoom.clamp(0.8, 1.2)),
-            MUTED,
-        );
+        let header_painter = painter.with_clip_rect(rect.shrink(5.0 * state.zoom));
+        let mut top = rect.top() + 8.0 * state.zoom;
+        for line in &band.label_lines {
+            header_painter.text(
+                Pos2::new(rect.left() + 12.0 * state.zoom, top),
+                Align2::LEFT_TOP,
+                line,
+                FontId::proportional(11.5 * state.zoom.clamp(0.8, 1.2)),
+                base,
+            );
+            top += 15.0 * state.zoom;
+        }
+        for line in &band.description_lines {
+            header_painter.text(
+                Pos2::new(rect.left() + 12.0 * state.zoom, top),
+                Align2::LEFT_TOP,
+                line,
+                FontId::proportional(10.5 * state.zoom.clamp(0.8, 1.2)),
+                MUTED,
+            );
+            top += 14.0 * state.zoom;
+        }
+    }
+}
+
+fn select_depth_band(
+    ui: &egui::Ui,
+    canvas_rect: Rect,
+    state: &mut ObserveState,
+    canvas_layout: &CanvasLayout,
+) {
+    let clicked = ui.input(|input| input.pointer.primary_clicked());
+    let pointer = ui.input(|input| input.pointer.hover_pos());
+    if !clicked {
+        return;
+    }
+    let Some(pointer) = pointer else {
+        return;
+    };
+    for band in &canvas_layout.bands {
+        if transform_rect(canvas_rect, state, band.rect).contains(pointer) {
+            state.selection = Some(ObserveSelection::Depth(band.depth));
+            break;
+        }
     }
 }
 
@@ -160,9 +209,17 @@ fn paint_node(
 ) {
     let node_rect = transform_rect(canvas_rect, state, geometry.rect);
     let selected = selection_matches(state.selection.as_ref(), node);
-    let category_color = palette::node_color(node, colors);
+    let category_color = palette::node_color(
+        node,
+        colors,
+        &state.settings.observe.custom_file_categories,
+    );
     let fill = category_color.gamma_multiply(if selected { 0.30 } else { 0.17 });
-    let stroke_color = if selected { Color32::WHITE } else { category_color };
+    let stroke_color = if selected {
+        Color32::WHITE
+    } else {
+        category_color
+    };
     painter.rect_filled(node_rect, 7.0, fill);
     painter.rect_stroke(
         node_rect,
@@ -254,8 +311,7 @@ fn select_directory(
             .strip_prefix(&state.focus_path)
             .map_or(0, |relative| relative.components().count());
         state.progressive_path = path.clone();
-        state.settings.observe.depth = next_progressive_depth(relative_depth);
-        state.settings_dirty = true;
+        state.progressive_visible_depth = next_progressive_visible_depth(relative_depth);
         state.reset_camera();
     } else {
         state.focus_path = path.clone();
@@ -264,8 +320,8 @@ fn select_directory(
     Some(ObserveSelection::Directory(path))
 }
 
-fn next_progressive_depth(selected_relative_depth: usize) -> usize {
-    selected_relative_depth.saturating_add(2).clamp(1, 64)
+fn next_progressive_visible_depth(relative_depth: usize) -> usize {
+    relative_depth.saturating_add(2)
 }
 
 fn paint_arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32) {
@@ -312,7 +368,7 @@ fn selection_matches(selection: Option<&ObserveSelection>, node: &VisualNode) ->
         Some(ObserveSelection::File(id)) => node.file_id.as_ref() == Some(id),
         Some(ObserveSelection::Symbol(id)) => node.symbol_id.as_ref() == Some(id),
         Some(ObserveSelection::UnresolvedReference(id)) => node.id == format!("unresolved:{id}"),
-        Some(ObserveSelection::Reference(_)) | None => false,
+        Some(ObserveSelection::Reference(_) | ObserveSelection::Depth(_)) | None => false,
     }
 }
 
@@ -353,12 +409,11 @@ fn fit_layout(rect: Rect, canvas_layout: &CanvasLayout, state: &mut ObserveState
 
 #[cfg(test)]
 mod tests {
-    use super::next_progressive_depth;
+    use super::next_progressive_visible_depth;
 
     #[test]
-    fn progressive_clicks_replace_stale_deeper_levels() {
-        assert_eq!(next_progressive_depth(0), 2);
-        assert_eq!(next_progressive_depth(1), 3);
-        assert_eq!(next_progressive_depth(2), 4);
+    fn progressive_depth_is_not_hard_capped() {
+        assert_eq!(next_progressive_visible_depth(1_000), 1_002);
+        assert_eq!(next_progressive_visible_depth(usize::MAX), usize::MAX);
     }
 }

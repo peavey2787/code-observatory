@@ -2,6 +2,7 @@ mod actions;
 mod breadcrumbs;
 mod canvas;
 mod clipboard;
+mod custom_categories;
 mod dependencies;
 mod file_manager;
 mod filters;
@@ -10,6 +11,7 @@ mod management;
 mod model;
 mod palette;
 mod reference_actions;
+mod settings_panel;
 mod shell_runner;
 mod symbols;
 mod topology;
@@ -17,8 +19,8 @@ mod topology;
 use eframe::egui::{self, RichText};
 use observatory_project_state::{ObserveViewKind, save_project_settings};
 
-pub(crate) use model::ObserveState;
-use model::{ObserveSelection, VisualGraph};
+pub(crate) use model::{ObserveSelection, ObserveState};
+use model::VisualGraph;
 
 use super::{ObservatoryApp, View};
 use crate::{theme::MUTED, widgets};
@@ -138,138 +140,6 @@ impl ObservatoryApp {
             });
     }
 
-    fn observe_settings_content(
-        &mut self,
-        ui: &mut egui::Ui,
-        snapshot: &observatory_domain::ProjectSnapshot,
-    ) {
-        let mut preferences_changed = false;
-        ui.horizontal_wrapped(|ui| {
-            for view in [
-                ObserveViewKind::Topology,
-                ObserveViewKind::Symbols,
-                ObserveViewKind::Dependencies,
-            ] {
-                if ui
-                    .selectable_label(self.observe.settings.observe.view == view, view.label())
-                    .clicked()
-                {
-                    self.observe.set_view(view);
-                    preferences_changed = true;
-                }
-            }
-        });
-        ui.add_space(6.0);
-        ui.label("Find");
-        ui.add(
-            egui::TextEdit::singleline(&mut self.observe.search)
-                .hint_text("folder, file, role, or symbol…")
-                .desired_width(ui.available_width().max(1.0)),
-        );
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Depth");
-            preferences_changed |= ui
-                .add(
-                    egui::DragValue::new(&mut self.observe.settings.observe.depth)
-                        .range(1..=64)
-                        .speed(0.15),
-                )
-                .changed();
-        });
-        if self.observe.settings.observe.view == ObserveViewKind::Topology {
-            ui.add_space(6.0);
-            ui.label(RichText::new("Topology view mode").strong());
-            let progressive_changed = ui
-                .checkbox(
-                    &mut self.observe.settings.observe.progressive_tree,
-                    "Progressive tree",
-                )
-                .changed();
-            ui.add(
-                egui::Label::new(
-                    RichText::new(
-                        "Starts at the project root and retains each level as you reveal the next.",
-                    )
-                    .small()
-                    .color(MUTED),
-                )
-                .wrap(),
-            );
-            if progressive_changed {
-                preferences_changed = true;
-                if self.observe.settings.observe.progressive_tree {
-                    self.observe.focus_path = std::path::PathBuf::new();
-                    self.observe.progressive_path = std::path::PathBuf::new();
-                    self.observe.selection =
-                        Some(ObserveSelection::Directory(std::path::PathBuf::new()));
-                    self.observe.settings.observe.depth = 1;
-                    self.observe.reset_camera();
-                }
-            }
-        }
-        preferences_changed |= ui
-            .checkbox(
-                &mut self.observe.settings.observe.show_connections,
-                "Show connecting lines",
-            )
-            .changed();
-        preferences_changed |= ui
-            .checkbox(
-                &mut self.observe.settings.observe.show_low_confidence,
-                "Show low-confidence links",
-            )
-            .changed();
-        preferences_changed |= ui
-            .checkbox(
-                &mut self.observe.settings.observe.show_actions_panel,
-                "Show actions",
-            )
-            .changed();
-        ui.separator();
-        let colors = self.observe.settings.observe.colors.clone();
-        preferences_changed |= filters::show_category_toggles(
-            ui,
-            &mut self.observe.settings.observe.visibility,
-            &colors,
-        );
-        ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Fit view").clicked() {
-                self.observe.reset_camera();
-            }
-            if self.observe.settings.observe.view == ObserveViewKind::Topology
-                && ui.button("Expand all levels").clicked()
-            {
-                self.observe.focus_path = std::path::PathBuf::new();
-                self.observe.selection =
-                    Some(ObserveSelection::Directory(std::path::PathBuf::new()));
-                self.observe.settings.observe.depth =
-                    topology::maximum_depth(snapshot, &self.observe.focus_path);
-                self.observe.settings.observe.progressive_tree = false;
-                self.observe.progressive_path = std::path::PathBuf::new();
-                self.observe.reset_camera();
-                preferences_changed = true;
-            }
-            if ui.button("Project root").clicked() {
-                self.observe.focus_path = std::path::PathBuf::new();
-                self.observe.progressive_path = std::path::PathBuf::new();
-                self.observe.selection =
-                    Some(ObserveSelection::Directory(std::path::PathBuf::new()));
-                if self.observe.settings.observe.progressive_tree {
-                    self.observe.settings.observe.depth = 1;
-                    preferences_changed = true;
-                }
-                self.observe.reset_camera();
-            }
-            if ui.button("Customize colors").clicked() {
-                self.observe.open_palette_editor();
-            }
-        });
-        if preferences_changed {
-            self.persist_observe_settings(false);
-        }
-    }
-
     fn observe_breadcrumb_section(
         &mut self,
         ui: &mut egui::Ui,
@@ -304,27 +174,38 @@ impl ObservatoryApp {
                     )
                     .wrap(),
                 );
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Zoom out").clicked() {
-                        self.observe.zoom = (self.observe.zoom / 1.15).clamp(0.45, 2.2);
-                        self.observe.fit_requested = false;
-                    }
-                    ui.label(format!("{:.0}%", self.observe.zoom * 100.0));
-                    if ui.button("Zoom in").clicked() {
-                        self.observe.zoom = (self.observe.zoom * 1.15).clamp(0.45, 2.2);
-                        self.observe.fit_requested = false;
-                    }
-                    if ui.button("Fit graph").clicked() {
-                        self.observe.reset_camera();
-                    }
-                    ui.label(
-                        RichText::new("The mouse wheel scrolls the page; zoom changes only here.")
-                            .small()
-                            .color(MUTED),
-                    );
-                });
-                ui.add_space(6.0);
+                ui.add_space(8.0);
+                egui::Frame::new()
+                    .inner_margin(egui::Margin::symmetric(4, 4))
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .add_sized([92.0, 34.0], egui::Button::new("Zoom out"))
+                                .clicked()
+                            {
+                                self.observe.zoom = (self.observe.zoom / 1.15).clamp(0.45, 2.2);
+                                self.observe.fit_requested = false;
+                            }
+                            ui.add_sized(
+                                [58.0, 34.0],
+                                egui::Label::new(format!("{:.0}%", self.observe.zoom * 100.0)),
+                            );
+                            if ui
+                                .add_sized([92.0, 34.0], egui::Button::new("Zoom in"))
+                                .clicked()
+                            {
+                                self.observe.zoom = (self.observe.zoom * 1.15).clamp(0.45, 2.2);
+                                self.observe.fit_requested = false;
+                            }
+                            if ui
+                                .add_sized([92.0, 34.0], egui::Button::new("Fit graph"))
+                                .clicked()
+                            {
+                                self.observe.reset_camera();
+                            }
+                        });
+                    });
+                ui.separator();
                 let canvas_height = if ui.available_width() < 600.0 {
                     420.0_f32
                 } else {
@@ -388,7 +269,7 @@ impl ObservatoryApp {
                     self.selected_symbol = edge.source_symbol.clone();
                 }
             }
-            Some(ObserveSelection::Directory(_)) => {
+            Some(ObserveSelection::Directory(_) | ObserveSelection::Depth(_)) => {
                 self.selected_file = None;
                 self.selected_symbol = None;
             }
@@ -420,9 +301,15 @@ impl ObservatoryApp {
         match action {
             breadcrumbs::BreadcrumbAction::FocusDirectory(path) => {
                 self.observe.settings.observe.view = ObserveViewKind::Topology;
-                self.observe.settings.observe.progressive_tree = false;
-                self.observe.focus_path = path.clone();
-                self.observe.progressive_path = std::path::PathBuf::new();
+                if self.observe.settings.observe.progressive_tree {
+                    self.observe.focus_path = std::path::PathBuf::new();
+                    self.observe.progressive_path = path.clone();
+                    self.observe.progressive_visible_depth =
+                        path.components().count().saturating_add(2);
+                } else {
+                    self.observe.focus_path = path.clone();
+                    self.observe.progressive_path = std::path::PathBuf::new();
+                }
                 self.observe.selection = Some(ObserveSelection::Directory(path));
                 self.observe.reset_camera();
                 self.persist_observe_settings(false);
@@ -440,13 +327,15 @@ impl ObservatoryApp {
             ObserveViewKind::Topology => topology::build(
                 snapshot,
                 &self.observe.focus_path,
-                self.observe.settings.observe.depth,
+                self.observe.settings.observe.layers_shown,
                 &self.observe.search,
                 self.observe
                     .settings
                     .observe
-                    .progressive_tree
-                    .then_some(self.observe.progressive_path.as_path()),
+                    .progressive_tree.then_some((
+                        self.observe.progressive_path.as_path(),
+                        self.observe.progressive_visible_depth,
+                    )),
             ),
             ObserveViewKind::Symbols => symbols::build(
                 snapshot,
@@ -457,12 +346,17 @@ impl ObservatoryApp {
             ObserveViewKind::Dependencies => dependencies::build(
                 snapshot,
                 self.selected_file.as_deref(),
-                self.observe.settings.observe.depth,
+                self.observe.settings.observe.layers_shown,
                 self.observe.settings.observe.show_low_confidence,
                 &self.observe.search,
             ),
         };
-        filters::apply(graph, &self.observe.settings.observe.visibility)
+        filters::apply(
+            graph,
+            &self.observe.settings.observe.visibility,
+            &self.observe.settings.observe.custom_file_categories,
+            self.observe.force_visible_path.as_deref(),
+        )
     }
 
     fn persist_observe_settings(&mut self, rescan: bool) {

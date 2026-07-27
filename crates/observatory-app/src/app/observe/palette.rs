@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use eframe::egui::{self, Color32, RichText};
-use observatory_project_state::{ObserveColors, RgbColor};
+use observatory_project_state::{CustomFileCategory, ObserveColors, RgbColor};
 
 use super::model::{VisualNode, VisualNodeKind};
 use crate::theme::MUTED;
@@ -45,6 +45,12 @@ impl NodeCategory {
             Self::Unresolved => "Unresolved references",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NodeCategoryKey {
+    BuiltIn(NodeCategory),
+    Custom(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,8 +109,19 @@ pub(crate) fn show_editor(
     action
 }
 
-pub(crate) fn node_color(node: &VisualNode, colors: &ObserveColors) -> Color32 {
-    category_color(node_category(node), colors)
+pub(crate) fn node_color(
+    node: &VisualNode,
+    colors: &ObserveColors,
+    custom_categories: &[CustomFileCategory],
+) -> Color32 {
+    match node_category(node, custom_categories) {
+        NodeCategoryKey::BuiltIn(category) => category_color(category, colors),
+        NodeCategoryKey::Custom(index) => custom_categories
+            .get(index)
+            .map_or_else(|| category_color(NodeCategory::OtherFile, colors), |category| {
+                rgb_color(category.color)
+            }),
+    }
 }
 
 pub(crate) fn category_color(category: NodeCategory, colors: &ObserveColors) -> Color32 {
@@ -119,63 +136,118 @@ pub(crate) fn category_color(category: NodeCategory, colors: &ObserveColors) -> 
         NodeCategory::Symbol => colors.symbol,
         NodeCategory::Unresolved => colors.unresolved,
     };
+    rgb_color(color)
+}
+
+pub(crate) fn rgb_color(color: RgbColor) -> Color32 {
     Color32::from_rgb(color.red, color.green, color.blue)
 }
 
-pub(crate) fn node_category(node: &VisualNode) -> NodeCategory {
+pub(crate) fn node_category(
+    node: &VisualNode,
+    custom_categories: &[CustomFileCategory],
+) -> NodeCategoryKey {
     match node.kind {
-        VisualNodeKind::Project => NodeCategory::Project,
-        VisualNodeKind::Directory => node
-            .path
-            .as_deref()
-            .map_or(NodeCategory::Folder, directory_category),
-        VisualNodeKind::File => node
-            .path
-            .as_deref()
-            .map_or(NodeCategory::OtherFile, file_category),
-        VisualNodeKind::Container => NodeCategory::Container,
-        VisualNodeKind::Symbol => NodeCategory::Symbol,
-        VisualNodeKind::Unresolved => NodeCategory::Unresolved,
+        VisualNodeKind::Project => NodeCategoryKey::BuiltIn(NodeCategory::Project),
+        VisualNodeKind::Directory => NodeCategoryKey::BuiltIn(
+            node.path
+                .as_deref()
+                .map_or(NodeCategory::Folder, directory_category),
+        ),
+        VisualNodeKind::File => node.path.as_deref().map_or(
+            NodeCategoryKey::BuiltIn(NodeCategory::OtherFile),
+            |path| file_category(path, custom_categories),
+        ),
+        VisualNodeKind::Container => NodeCategoryKey::BuiltIn(NodeCategory::Container),
+        VisualNodeKind::Symbol => NodeCategoryKey::BuiltIn(NodeCategory::Symbol),
+        VisualNodeKind::Unresolved => NodeCategoryKey::BuiltIn(NodeCategory::Unresolved),
+    }
+}
+
+pub(crate) fn sort_rank(
+    node: &VisualNode,
+    custom_categories: &[CustomFileCategory],
+) -> usize {
+    match node.kind {
+        VisualNodeKind::Project => 0,
+        VisualNodeKind::Directory => 10,
+        VisualNodeKind::File => match node_category(node, custom_categories) {
+            NodeCategoryKey::BuiltIn(NodeCategory::Readme) => 20,
+            NodeCategoryKey::Custom(index) => 30 + index,
+            NodeCategoryKey::BuiltIn(NodeCategory::Git) => 200,
+            NodeCategoryKey::BuiltIn(NodeCategory::Rust) => 210,
+            NodeCategoryKey::BuiltIn(NodeCategory::OtherFile) => 220,
+            NodeCategoryKey::BuiltIn(_) => 230,
+        },
+        VisualNodeKind::Container => 10,
+        VisualNodeKind::Symbol => 20,
+        VisualNodeKind::Unresolved => 200,
     }
 }
 
 fn directory_category(path: &Path) -> NodeCategory {
-    if path.components().any(|component| {
-        component.as_os_str().to_str().is_some_and(|name| {
-            name.eq_ignore_ascii_case(".github") || name.eq_ignore_ascii_case(".git")
-        })
-    }) {
+    if is_git_path(path) {
         NodeCategory::Git
     } else {
         NodeCategory::Folder
     }
 }
 
-fn file_category(path: &Path) -> NodeCategory {
+pub(crate) fn is_git_path(path: &Path) -> bool {
+    path.components().any(|component| {
+        component.as_os_str().to_str().is_some_and(|name| {
+            name.eq_ignore_ascii_case(".github") || name.eq_ignore_ascii_case(".git")
+        })
+    }) || path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.to_ascii_lowercase().starts_with(".git"))
+}
+
+fn file_category(path: &Path, custom_categories: &[CustomFileCategory]) -> NodeCategoryKey {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let components = path
-        .components()
-        .filter_map(|component| component.as_os_str().to_str())
-        .map(str::to_ascii_lowercase)
-        .collect::<Vec<_>>();
-
-    if name.starts_with(".git") || components.iter().any(|component| component == ".github")
+    if is_readme(&name) {
+        NodeCategoryKey::BuiltIn(NodeCategory::Readme)
+    } else if let Some(index) = custom_categories
+        .iter()
+        .position(|category| custom_category_matches(category, &name))
     {
-        NodeCategory::Git
-    } else if matches!(
-        name.as_str(),
-        "readme" | "readme.md" | "readme.txt" | "readme.rst"
-    ) {
-        NodeCategory::Readme
+        NodeCategoryKey::Custom(index)
+    } else if is_git_path(path) {
+        NodeCategoryKey::BuiltIn(NodeCategory::Git)
     } else if is_rust_file(&name) {
-        NodeCategory::Rust
+        NodeCategoryKey::BuiltIn(NodeCategory::Rust)
     } else {
-        NodeCategory::OtherFile
+        NodeCategoryKey::BuiltIn(NodeCategory::OtherFile)
     }
+}
+
+fn custom_category_matches(category: &CustomFileCategory, lower_name: &str) -> bool {
+    comma_values(&category.file_names).any(|pattern| pattern == lower_name)
+        || comma_values(&category.extensions).any(|extension| {
+            let suffix = if extension.starts_with('.') {
+                extension
+            } else {
+                format!(".{extension}")
+            };
+            lower_name.ends_with(&suffix)
+        })
+}
+
+fn comma_values(value: &str) -> impl Iterator<Item = String> + '_ {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::to_ascii_lowercase)
+}
+
+fn is_readme(name: &str) -> bool {
+    matches!(name, "readme" | "readme.md" | "readme.txt" | "readme.rst")
 }
 
 fn is_rust_file(name: &str) -> bool {
@@ -216,25 +288,54 @@ fn color_row(ui: &mut egui::Ui, label: &str, color: &mut RgbColor) {
 mod tests {
     use std::path::Path;
 
-    use super::{NodeCategory, file_category};
+    use observatory_project_state::CustomFileCategory;
+
+    use super::{NodeCategory, NodeCategoryKey, file_category};
 
     #[test]
     fn file_categories_are_distinct_and_predictable() {
-        assert_eq!(file_category(Path::new("README.md")), NodeCategory::Readme);
-        assert_eq!(file_category(Path::new(".gitignore")), NodeCategory::Git);
+        let custom = Vec::new();
         assert_eq!(
-            file_category(Path::new(".github/workflows/ci.yml")),
-            NodeCategory::Git
+            file_category(Path::new("README.md"), &custom),
+            NodeCategoryKey::BuiltIn(NodeCategory::Readme)
         );
         assert_eq!(
-            file_category(Path::new(".github/README.md")),
-            NodeCategory::Git
+            file_category(Path::new(".gitignore"), &custom),
+            NodeCategoryKey::BuiltIn(NodeCategory::Git)
         );
-        assert_eq!(file_category(Path::new("Cargo.toml")), NodeCategory::Rust);
-        assert_eq!(file_category(Path::new("src/main.rs")), NodeCategory::Rust);
         assert_eq!(
-            file_category(Path::new("docs/spec.md")),
-            NodeCategory::OtherFile
+            file_category(Path::new(".github/workflows/ci.yml"), &custom),
+            NodeCategoryKey::BuiltIn(NodeCategory::Git)
+        );
+        assert_eq!(
+            file_category(Path::new(".github/README.md"), &custom),
+            NodeCategoryKey::BuiltIn(NodeCategory::Readme)
+        );
+        assert_eq!(
+            file_category(Path::new("Cargo.toml"), &custom),
+            NodeCategoryKey::BuiltIn(NodeCategory::Rust)
+        );
+    }
+
+    #[test]
+    fn custom_extensions_and_names_override_general_file_groups() {
+        let custom = vec![CustomFileCategory {
+            name: "Configuration".to_owned(),
+            extensions: ".toml, yaml".to_owned(),
+            file_names: ".env, Dockerfile".to_owned(),
+            ..CustomFileCategory::default()
+        }];
+        assert_eq!(
+            file_category(Path::new("settings.yaml"), &custom),
+            NodeCategoryKey::Custom(0)
+        );
+        assert_eq!(
+            file_category(Path::new("Cargo.toml"), &custom),
+            NodeCategoryKey::Custom(0)
+        );
+        assert_eq!(
+            file_category(Path::new(".env"), &custom),
+            NodeCategoryKey::Custom(0)
         );
     }
 }

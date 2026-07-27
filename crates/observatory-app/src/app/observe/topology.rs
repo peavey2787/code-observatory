@@ -10,20 +10,22 @@ use super::model::{VisualEdge, VisualGraph, VisualNode, VisualNodeKind};
 pub(crate) fn build(
     snapshot: &ProjectSnapshot,
     focus: &Path,
-    depth: usize,
+    layers_shown: usize,
     search: &str,
-    progressive_branch: Option<&Path>,
+    progressive_branch: Option<(&Path, usize)>,
 ) -> VisualGraph {
     match progressive_branch {
-        Some(branch) => build_progressive(snapshot, focus, branch, depth, search),
-        None => build_complete(snapshot, focus, depth, search),
+        Some((branch, visible_depth)) => {
+            build_progressive(snapshot, focus, branch, visible_depth, search)
+        }
+        None => build_complete(snapshot, focus, layers_shown, search),
     }
 }
 
 fn build_complete(
     snapshot: &ProjectSnapshot,
     focus: &Path,
-    depth: usize,
+    layers_shown: usize,
     search: &str,
 ) -> VisualGraph {
     let mut graph = graph_with_root(snapshot, focus);
@@ -44,7 +46,7 @@ fn build_complete(
         if components.is_empty() {
             continue;
         }
-        let visible_components = visible_component_count(components.len(), depth);
+        let visible_components = visible_component_count(components.len(), layers_shown);
         let mut parent = focus.to_path_buf();
         for (index, component) in components.iter().take(visible_components).enumerate() {
             let mut child = parent.clone();
@@ -82,13 +84,13 @@ fn build_progressive(
     snapshot: &ProjectSnapshot,
     focus: &Path,
     branch: &Path,
-    depth: usize,
+    visible_depth: usize,
     search: &str,
 ) -> VisualGraph {
     let mut graph = graph_with_root(snapshot, focus);
     let query = search.trim().to_ascii_lowercase();
 
-    for level in 1..depth {
+    for level in 1..visible_depth {
         let Some(parent) = progressive_parent_path(focus, branch, level) else {
             break;
         };
@@ -299,8 +301,8 @@ fn path_id(path: &Path) -> String {
     format!("path:{}", path.to_string_lossy())
 }
 
-fn visible_component_count(component_count: usize, depth: usize) -> usize {
-    component_count.min(depth.saturating_sub(1))
+fn visible_component_count(component_count: usize, layers_shown: usize) -> usize {
+    component_count.min(layers_shown.max(1))
 }
 
 pub(crate) fn maximum_depth(snapshot: &ProjectSnapshot, focus: &Path) -> usize {
@@ -308,10 +310,10 @@ pub(crate) fn maximum_depth(snapshot: &ProjectSnapshot, focus: &Path) -> usize {
         .files
         .iter()
         .filter_map(|file| file.relative_path.strip_prefix(focus).ok())
-        .map(|relative| relative.components().count().saturating_add(1))
+        .map(|relative| relative.components().count())
         .max()
         .unwrap_or(1)
-        .clamp(1, 64)
+        .max(1)
 }
 
 #[cfg(test)]
@@ -321,9 +323,9 @@ mod tests {
     use super::{progressive_parent_path, visible_component_count};
 
     #[test]
-    fn depth_one_shows_only_the_project_root() {
-        assert_eq!(visible_component_count(4, 1), 0);
-        assert_eq!(visible_component_count(4, 2), 1);
+    fn one_layer_shows_immediate_children() {
+        assert_eq!(visible_component_count(4, 1), 1);
+        assert_eq!(visible_component_count(4, 2), 2);
         assert_eq!(visible_component_count(4, 5), 4);
     }
 

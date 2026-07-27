@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, RichText};
 use observatory_domain::{Confidence, ProjectSnapshot};
-use observatory_project_state::ObserveViewKind;
+use observatory_project_state::{DepthAppearance, ObserveViewKind, RgbColor};
 
 use super::{
     clipboard::{ClipboardRequest, ClipboardResult},
@@ -80,8 +80,87 @@ impl ObservatoryApp {
             | Some(ObserveSelection::UnresolvedReference(edge_id)) => {
                 self.reference_actions(ui, snapshot, &edge_id);
             }
+            Some(ObserveSelection::Depth(depth)) => self.depth_actions(ui, depth),
         }
         ui.add_space(12.0);
+    }
+
+    fn depth_actions(&mut self, ui: &mut egui::Ui, depth: usize) {
+        self.selection_heading(
+            ui,
+            format!("Depth {depth}"),
+            "Depth background",
+            Confidence::Exact,
+        );
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "This name, description, and color are stored only for the current project.",
+                )
+                .small()
+                .color(MUTED),
+            )
+            .wrap(),
+        );
+        ui.add_space(8.0);
+
+        let existing = self
+            .observe
+            .settings
+            .observe
+            .depth_appearances
+            .iter()
+            .find(|appearance| appearance.depth == depth)
+            .cloned();
+        let had_existing = existing.is_some();
+        let mut appearance = existing.unwrap_or_else(|| DepthAppearance {
+            depth,
+            color: default_depth_color(depth),
+            ..DepthAppearance::default()
+        });
+        let mut changed = false;
+        ui.label("Name");
+        changed |= ui
+            .add(
+                egui::TextEdit::singleline(&mut appearance.name)
+                    .hint_text("Application layer")
+                    .desired_width(ui.available_width().max(1.0)),
+            )
+            .changed();
+        ui.label("Description");
+        changed |= ui
+            .add(
+                egui::TextEdit::multiline(&mut appearance.description)
+                    .hint_text("What this depth represents in this project")
+                    .desired_rows(3)
+                    .desired_width(ui.available_width().max(1.0)),
+            )
+            .changed();
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Background color");
+            let mut components = appearance.color.components();
+            if ui.color_edit_button_srgb(&mut components).changed() {
+                appearance.color.set_components(components);
+                changed = true;
+            }
+        });
+
+        if changed {
+            upsert_depth_appearance(
+                &mut self.observe.settings.observe.depth_appearances,
+                appearance,
+            );
+            self.observe.settings_dirty = true;
+        }
+        if had_existing && widgets::full_width_button(ui, "Reset depth appearance").clicked()
+        {
+            self.observe
+                .settings
+                .observe
+                .depth_appearances
+                .retain(|appearance| appearance.depth != depth);
+            self.observe.settings_dirty = true;
+        }
     }
 
     pub(crate) fn poll_observe_clipboard(&mut self, context: &egui::Context) {
@@ -178,7 +257,10 @@ impl ObservatoryApp {
             });
         }
         let copy_all = widgets::full_width_button(ui, "Copy all files as text").on_hover_text(
-            "Combines every observed file. UTF-8 stays unchanged; binary bytes are encoded as hexadecimal text.",
+            concat!(
+                "Combines every observed file. UTF-8 stays unchanged; binary bytes are ",
+                "encoded as hexadecimal text."
+            ),
         );
         if copy_all.clicked() {
             self.start_clipboard_export(ClipboardRequest::FolderText {
@@ -360,5 +442,29 @@ fn display_directory(path: &Path) -> String {
         "Project root".to_owned()
     } else {
         path.display().to_string()
+    }
+}
+
+
+fn upsert_depth_appearance(
+    appearances: &mut Vec<DepthAppearance>,
+    replacement: DepthAppearance,
+) {
+    if let Some(existing) = appearances
+        .iter_mut()
+        .find(|appearance| appearance.depth == replacement.depth)
+    {
+        *existing = replacement;
+    } else {
+        appearances.push(replacement);
+        appearances.sort_by_key(|appearance| appearance.depth);
+    }
+}
+
+fn default_depth_color(depth: usize) -> RgbColor {
+    if depth % 2 == 0 {
+        RgbColor::new(91, 168, 255)
+    } else {
+        RgbColor::new(145, 155, 173)
     }
 }

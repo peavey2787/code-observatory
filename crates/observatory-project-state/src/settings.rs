@@ -81,7 +81,6 @@ impl Default for ObserveColors {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ObserveVisibility {
@@ -112,30 +111,76 @@ impl Default for ObserveVisibility {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomFileCategory {
+    pub name: String,
+    pub extensions: String,
+    pub file_names: String,
+    pub color: RgbColor,
+    pub visible: bool,
+}
+
+impl Default for CustomFileCategory {
+    fn default() -> Self {
+        Self {
+            name: "Custom files".to_owned(),
+            extensions: String::new(),
+            file_names: String::new(),
+            color: RgbColor::new(84, 190, 210),
+            visible: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DepthAppearance {
+    pub depth: usize,
+    pub name: String,
+    pub description: String,
+    pub color: RgbColor,
+}
+
+impl Default for DepthAppearance {
+    fn default() -> Self {
+        Self {
+            depth: 1,
+            name: String::new(),
+            description: String::new(),
+            color: RgbColor::new(91, 168, 255),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ObservePreferences {
     pub view: ObserveViewKind,
-    pub depth: usize,
+    pub layers_shown: usize,
     pub show_low_confidence: bool,
     pub show_connections: bool,
     pub progressive_tree: bool,
     pub show_actions_panel: bool,
     pub visibility: ObserveVisibility,
     pub colors: ObserveColors,
+    pub custom_file_categories: Vec<CustomFileCategory>,
+    pub depth_appearances: Vec<DepthAppearance>,
 }
 
 impl Default for ObservePreferences {
     fn default() -> Self {
         Self {
             view: ObserveViewKind::Topology,
-            depth: 3,
+            layers_shown: 1,
             show_low_confidence: true,
             show_connections: true,
             progressive_tree: false,
             show_actions_panel: true,
             visibility: ObserveVisibility::default(),
             colors: ObserveColors::default(),
+            custom_file_categories: Vec::new(),
+            depth_appearances: Vec::new(),
         }
     }
 }
@@ -173,7 +218,10 @@ pub fn save_project_settings(root: &Path, settings: &ProjectSettings) -> Result<
     let parent = paths.settings.parent().context("project settings have no parent")?;
     fs::create_dir_all(parent)?;
     let temporary = parent.join(format!(".project-settings-{}.tmp", uuid::Uuid::new_v4()));
-    let mut file = fs::OpenOptions::new().create_new(true).write(true).open(&temporary)?;
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temporary)?;
     file.write_all(&serde_json::to_vec_pretty(settings)?)?;
     file.flush()?;
     file.sync_all()?;
@@ -181,24 +229,26 @@ pub fn save_project_settings(root: &Path, settings: &ProjectSettings) -> Result<
         .with_context(|| format!("replace {}", paths.settings.display()))
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn partial_project_settings_receive_default_observe_values() {
+    fn partial_project_settings_receive_observe_defaults() {
         let settings: ProjectSettings = serde_json::from_str(
             concat!(
-                r#"{"observe":{"view":"topology","depth":2,"show_low_confidence":true},"#,
+                r#"{"observe":{"view":"topology","show_low_confidence":true},"#,
                 r#""reference_corrections":[]}"#
             ),
         )
         .expect("deserialize settings");
+        assert_eq!(settings.observe.layers_shown, 1);
         assert_eq!(settings.observe.colors, ObserveColors::default());
         assert!(settings.observe.show_connections);
         assert!(!settings.observe.progressive_tree);
         assert!(settings.observe.show_actions_panel);
         assert_eq!(settings.observe.visibility, ObserveVisibility::default());
+        assert!(settings.observe.custom_file_categories.is_empty());
+        assert!(settings.observe.depth_appearances.is_empty());
     }
 }
