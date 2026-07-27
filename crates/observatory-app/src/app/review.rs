@@ -128,25 +128,17 @@ impl ObservatoryApp {
                                             file.id.clone(),
                                         ),
                                     );
-                                    if self.observe.settings.observe.progressive_tree {
-                                        self.observe.focus_path = std::path::PathBuf::new();
-                                        self.observe.progressive_path =
-                                            file.relative_path.clone();
-                                        self.observe.progressive_visible_depth = file
-                                            .relative_path
-                                            .components()
-                                            .count()
-                                            .saturating_add(1);
-                                    } else {
-                                        self.observe.focus_path = file
-                                            .relative_path
-                                            .parent()
-                                            .map_or_else(
-                                                std::path::PathBuf::new,
-                                                Path::to_path_buf,
-                                            );
-                                        self.observe.settings.observe.layers_shown = 1;
-                                    }
+                                    let parent = file
+                                        .relative_path
+                                        .parent()
+                                        .map_or_else(std::path::PathBuf::new, Path::to_path_buf);
+                                    self.observe.set_topology_focus(parent.clone());
+                                    self.observe.expanded_directories.insert(parent);
+                                    self.observe.selection = Some(
+                                        crate::app::observe::ObserveSelection::File(
+                                            file.id.clone(),
+                                        ),
+                                    );
                                     self.observe.reset_camera();
                                     self.current_view = View::Observe;
                                 }

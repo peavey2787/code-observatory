@@ -1,4 +1,7 @@
-use std::path::PathBuf;
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 use eframe::egui::Vec2;
 use observatory_domain::{Confidence, FileId, SymbolId};
@@ -28,10 +31,13 @@ pub(crate) struct VisualNode {
     pub path: Option<PathBuf>,
     pub file_id: Option<FileId>,
     pub symbol_id: Option<SymbolId>,
+    pub section_id: Option<String>,
+    pub expandable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct VisualDepthContext {
+    pub id: String,
     pub y: i32,
     pub depth: usize,
     pub folder_path: Option<PathBuf>,
@@ -74,8 +80,7 @@ pub(crate) enum ObserveSelection {
 pub(crate) struct ObserveState {
     pub settings: ProjectSettings,
     pub focus_path: PathBuf,
-    pub progressive_path: PathBuf,
-    pub progressive_visible_depth: usize,
+    pub expanded_directories: BTreeSet<PathBuf>,
     pub force_visible_path: Option<PathBuf>,
     pub search: String,
     pub pan: Vec2,
@@ -111,8 +116,7 @@ impl ObserveState {
         Self {
             settings,
             focus_path: PathBuf::new(),
-            progressive_path: PathBuf::new(),
-            progressive_visible_depth: 1,
+            expanded_directories: BTreeSet::new(),
             force_visible_path: None,
             search: String::new(),
             pan: Vec2::new(28.0, 36.0),
@@ -150,9 +154,68 @@ impl ObserveState {
         self.fit_requested = true;
     }
 
+    pub fn set_topology_focus(&mut self, path: PathBuf) {
+        self.focus_path = path;
+        self.expanded_directories.clear();
+        self.selection = Some(ObserveSelection::Directory(self.focus_path.clone()));
+        self.reset_camera();
+    }
+
+    pub fn toggle_directory(&mut self, path: &Path) {
+        if self.expanded_directories.contains(path) {
+            self.collapse_directory(path);
+            return;
+        }
+        self.expanded_directories.insert(path.to_path_buf());
+        self.reset_camera();
+    }
+
+    pub fn collapse_directory(&mut self, path: &Path) {
+        self.expanded_directories
+            .retain(|expanded| expanded.as_path() != path && !expanded.starts_with(path));
+        self.reset_camera();
+    }
+
     pub fn set_view(&mut self, view: ObserveViewKind) {
         self.settings.observe.view = view;
         self.selection = None;
         self.reset_camera();
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::ObserveState;
+
+    #[test]
+    fn toggling_a_directory_twice_expands_then_collapses_its_branch() {
+        let mut state = ObserveState::default();
+        state.toggle_directory(Path::new("src"));
+        assert!(state.expanded_directories.contains(Path::new("src")));
+        state.toggle_directory(Path::new("src"));
+        assert!(!state.expanded_directories.contains(Path::new("src")));
+    }
+
+    #[test]
+    fn closing_a_branch_removes_only_that_folder_and_its_descendants() {
+        let mut state = ObserveState::default();
+        state.expanded_directories = [
+            PathBuf::new(),
+            PathBuf::from("src"),
+            PathBuf::from("src/app"),
+            PathBuf::from("tests"),
+        ]
+        .into_iter()
+        .collect();
+
+        state.collapse_directory(Path::new("src"));
+
+        assert!(state.expanded_directories.contains(Path::new("")));
+        assert!(!state.expanded_directories.contains(Path::new("src")));
+        assert!(!state.expanded_directories.contains(Path::new("src/app")));
+        assert!(state.expanded_directories.contains(Path::new("tests")));
     }
 }

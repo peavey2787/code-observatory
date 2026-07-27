@@ -98,6 +98,8 @@ pub(crate) fn build(
             path: Some(file.relative_path.clone()),
             file_id: Some(file.id.clone()),
             symbol_id: None,
+            section_id: None,
+            expandable: false,
         });
         *index += 1;
     }
@@ -131,6 +133,8 @@ pub(crate) fn build(
                 path: None,
                 file_id: None,
                 symbol_id: None,
+                section_id: None,
+                expandable: false,
             });
             graph.edges.push(VisualEdge {
                 id: Some(edge.id.clone()),

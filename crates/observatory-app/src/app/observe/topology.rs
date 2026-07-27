@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     path::{Path, PathBuf},
 };
 
@@ -14,123 +14,49 @@ use super::model::{
 pub(crate) fn build(
     snapshot: &ProjectSnapshot,
     focus: &Path,
-    layers_shown: usize,
-    search: &str,
-    progressive_branch: Option<(&Path, usize)>,
-) -> VisualGraph {
-    match progressive_branch {
-        Some((branch, visible_depth)) => {
-            build_progressive(snapshot, focus, branch, visible_depth, search)
-        }
-        None => build_complete(snapshot, focus, layers_shown, search),
-    }
-}
-
-fn build_complete(
-    snapshot: &ProjectSnapshot,
-    focus: &Path,
-    layers_shown: usize,
+    expanded_directories: &BTreeSet<PathBuf>,
     search: &str,
 ) -> VisualGraph {
     let mut graph = graph_with_root(snapshot, focus);
     let query = search.trim().to_ascii_lowercase();
-    let entries = entry_map(snapshot);
-    let indexed_files = indexed_file_map(snapshot);
-    let mut levels: BTreeMap<usize, Vec<PathBuf>> = BTreeMap::new();
-    let mut parents = HashMap::new();
-
-    for entry in &snapshot.project_entries {
-        if !entry.relative_path.starts_with(focus) || !entry_matches(snapshot, entry, &query) {
-            continue;
-        }
-        let Ok(relative) = entry.relative_path.strip_prefix(focus) else {
-            continue;
-        };
-        let components = relative.components().collect::<Vec<_>>();
-        if components.is_empty() {
-            continue;
-        }
-        let visible_components = visible_component_count(components.len(), layers_shown);
-        let mut parent = focus.to_path_buf();
-        for (index, component) in components.iter().take(visible_components).enumerate() {
-            let mut child = parent.clone();
-            child.push(component.as_os_str());
-            levels.entry(index + 1).or_default().push(child.clone());
-            parents.insert(child.clone(), parent.clone());
-            parent = child;
-        }
+    let mut queue = VecDeque::new();
+    if expanded_directories.contains(focus) {
+        queue.push_back((focus.to_path_buf(), 2));
     }
 
-    for paths in levels.values_mut() {
-        paths.sort();
-        paths.dedup();
-    }
-    for (level, paths) in levels {
-        let anchor = complete_level_anchor(focus, level, &paths, &parents);
-        graph.depth_contexts.push(depth_context(
-            snapshot,
-            level + 1,
-            level as f32 * 104.0,
-            anchor,
-            false,
-            level_is_terminal(snapshot, &paths),
-        ));
-        push_level(
-            snapshot,
-            &mut graph,
-            level,
-            paths,
-            &entries,
-            &indexed_files,
-            &parents,
-        );
-    }
-    graph
-}
-
-fn build_progressive(
-    snapshot: &ProjectSnapshot,
-    focus: &Path,
-    branch: &Path,
-    visible_depth: usize,
-    search: &str,
-) -> VisualGraph {
-    let mut graph = graph_with_root(snapshot, focus);
-    let query = search.trim().to_ascii_lowercase();
-
-    for level in 1..visible_depth {
-        let Some(parent) = progressive_parent_path(focus, branch, level) else {
-            break;
-        };
+    while let Some((parent, depth)) = queue.pop_front() {
         let children = direct_children(snapshot, &parent, &query);
         if children.is_empty() {
-            break;
+            continue;
         }
-        let child_paths = children
-            .iter()
-            .map(|child| child.path.clone())
-            .collect::<Vec<_>>();
+        let section_id = child_section_id(&parent);
         graph.depth_contexts.push(depth_context(
             snapshot,
-            level + 1,
-            level as f32 * 104.0,
+            section_id.clone(),
+            depth,
             Some(parent.clone()),
             false,
-            level_is_terminal(snapshot, &child_paths),
+            !children
+                .iter()
+                .any(|child| child.kind == ProjectEntryKind::Directory),
         ));
         for (index, child) in children.into_iter().enumerate() {
             let id = path_id(&child.path);
+            let expandable = child.kind == ProjectEntryKind::Directory
+                && has_direct_children(snapshot, &child.path);
             graph.nodes.push(VisualNode {
                 id: id.clone(),
                 label: file_name(&child.path),
                 detail: node_detail(snapshot, &child.path, child.kind),
                 x: index as f32 * 250.0,
-                y: level as f32 * 104.0,
+                y: (depth.saturating_sub(1)) as f32 * 104.0,
                 kind: visual_kind(child.kind),
                 confidence: Confidence::Exact,
                 path: Some(child.path.clone()),
                 file_id: child.file_id,
                 symbol_id: None,
+                section_id: Some(section_id.clone()),
+                expandable,
             });
             graph.edges.push(VisualEdge {
                 id: None,
@@ -139,17 +65,57 @@ fn build_progressive(
                 label: "contains".to_owned(),
                 confidence: Confidence::Exact,
             });
+            if expandable && expanded_directories.contains(&child.path) {
+                queue.push_back((child.path, depth.saturating_add(1)));
+            }
         }
     }
     graph
 }
 
+pub(crate) fn all_expandable_directories(
+    snapshot: &ProjectSnapshot,
+    focus: &Path,
+) -> BTreeSet<PathBuf> {
+    let mut expanded = BTreeSet::new();
+    if has_direct_children(snapshot, focus) {
+        expanded.insert(focus.to_path_buf());
+    }
+    for entry in &snapshot.project_entries {
+        if entry.kind == ProjectEntryKind::Directory
+            && entry.relative_path.starts_with(focus)
+            && has_direct_children(snapshot, &entry.relative_path)
+        {
+            expanded.insert(entry.relative_path.clone());
+        }
+    }
+    expanded
+}
+
+#[cfg(test)]
+pub(crate) fn maximum_depth(snapshot: &ProjectSnapshot, focus: &Path) -> usize {
+    snapshot
+        .project_entries
+        .iter()
+        .filter_map(|entry| entry.relative_path.strip_prefix(focus).ok())
+        .map(|relative| relative.components().count())
+        .max()
+        .unwrap_or(1)
+        .max(1)
+}
+
 fn graph_with_root(snapshot: &ProjectSnapshot, focus: &Path) -> VisualGraph {
     let mut graph = VisualGraph::default();
+    let root_section = root_section_id(focus);
+    let expandable = has_direct_children(snapshot, focus);
     graph.nodes.push(VisualNode {
         id: path_id(focus),
         label: root_label(snapshot, focus),
-        detail: "project focus".to_owned(),
+        detail: if expandable {
+            "project focus · click to expand".to_owned()
+        } else {
+            "project focus · no children".to_owned()
+        },
         x: 0.0,
         y: 0.0,
         kind: if focus.as_os_str().is_empty() {
@@ -161,53 +127,18 @@ fn graph_with_root(snapshot: &ProjectSnapshot, focus: &Path) -> VisualGraph {
         path: Some(focus.to_path_buf()),
         file_id: None,
         symbol_id: None,
+        section_id: Some(root_section.clone()),
+        expandable,
     });
     graph.depth_contexts.push(depth_context(
         snapshot,
+        root_section,
         1,
-        0.0,
         Some(focus.to_path_buf()),
         true,
-        !has_direct_children(snapshot, focus),
+        !expandable,
     ));
     graph
-}
-
-fn push_level(
-    snapshot: &ProjectSnapshot,
-    graph: &mut VisualGraph,
-    level: usize,
-    paths: Vec<PathBuf>,
-    entries: &HashMap<PathBuf, &ProjectEntry>,
-    indexed_files: &HashMap<PathBuf, FileId>,
-    parents: &HashMap<PathBuf, PathBuf>,
-) {
-    for (index, path) in paths.into_iter().enumerate() {
-        let kind = entries
-            .get(&path)
-            .map_or(ProjectEntryKind::Directory, |entry| entry.kind);
-        let id = path_id(&path);
-        graph.nodes.push(VisualNode {
-            id: id.clone(),
-            label: file_name(&path),
-            detail: node_detail(snapshot, &path, kind),
-            x: index as f32 * 250.0,
-            y: level as f32 * 104.0,
-            kind: visual_kind(kind),
-            confidence: Confidence::Exact,
-            path: Some(path.clone()),
-            file_id: indexed_files.get(&path).cloned(),
-            symbol_id: None,
-        });
-        let parent = parents.get(&path).cloned().unwrap_or_default();
-        graph.edges.push(VisualEdge {
-            id: None,
-            from: path_id(&parent),
-            to: id,
-            label: "contains".to_owned(),
-            confidence: Confidence::Exact,
-        });
-    }
 }
 
 #[derive(Debug)]
@@ -263,19 +194,6 @@ fn indexed_file_map(snapshot: &ProjectSnapshot) -> HashMap<PathBuf, FileId> {
         .collect()
 }
 
-fn progressive_parent_path(focus: &Path, branch: &Path, level: usize) -> Option<PathBuf> {
-    let relative = branch.strip_prefix(focus).ok()?;
-    let prefix_length = level.saturating_sub(1);
-    if prefix_length > relative.components().count() {
-        return None;
-    }
-    let mut parent = focus.to_path_buf();
-    for component in relative.components().take(prefix_length) {
-        parent.push(component.as_os_str());
-    }
-    Some(parent)
-}
-
 fn entry_matches(snapshot: &ProjectSnapshot, entry: &ProjectEntry, query: &str) -> bool {
     query.is_empty()
         || entry
@@ -297,7 +215,11 @@ fn entry_matches(snapshot: &ProjectSnapshot, entry: &ProjectEntry, query: &str) 
 
 fn node_detail(snapshot: &ProjectSnapshot, path: &Path, kind: ProjectEntryKind) -> String {
     if kind == ProjectEntryKind::Directory {
-        return "folder".to_owned();
+        return if has_direct_children(snapshot, path) {
+            "folder · click to expand or collapse".to_owned()
+        } else {
+            "folder · empty".to_owned()
+        };
     }
     if let Some(file) = snapshot.files.iter().find(|file| file.relative_path == path) {
         return format!(
@@ -347,52 +269,24 @@ fn path_id(path: &Path) -> String {
     format!("path:{}", path.to_string_lossy())
 }
 
-fn visible_component_count(component_count: usize, layers_shown: usize) -> usize {
-    component_count.min(layers_shown.max(1))
+fn root_section_id(focus: &Path) -> String {
+    format!("topology-root:{}", focus.to_string_lossy())
 }
 
-pub(crate) fn maximum_depth(snapshot: &ProjectSnapshot, focus: &Path) -> usize {
-    snapshot
-        .project_entries
-        .iter()
-        .filter_map(|entry| entry.relative_path.strip_prefix(focus).ok())
-        .map(|relative| relative.components().count())
-        .max()
-        .unwrap_or(1)
-        .max(1)
-}
-
-fn complete_level_anchor(
-    focus: &Path,
-    level: usize,
-    paths: &[PathBuf],
-    parents: &HashMap<PathBuf, PathBuf>,
-) -> Option<PathBuf> {
-    if level == 1 {
-        return Some(focus.to_path_buf());
-    }
-    let unique = paths
-        .iter()
-        .filter_map(|path| parents.get(path))
-        .cloned()
-        .collect::<HashSet<_>>();
-    if unique.len() == 1 {
-        unique.into_iter().next()
-    } else {
-        None
-    }
+fn child_section_id(parent: &Path) -> String {
+    format!("topology-children:{}", parent.to_string_lossy())
 }
 
 fn depth_context(
     snapshot: &ProjectSnapshot,
+    id: String,
     depth: usize,
-    y: f32,
     folder_path: Option<PathBuf>,
     is_first_band: bool,
     terminal: bool,
 ) -> VisualDepthContext {
     let default_name = folder_path.as_deref().map_or_else(
-        || "Multiple folders".to_owned(),
+        || "Depth".to_owned(),
         |path| {
             if is_first_band && path.as_os_str().is_empty() {
                 "Root".to_owned()
@@ -402,7 +296,7 @@ fn depth_context(
         },
     );
     let default_description = folder_path.as_deref().map_or_else(
-        || "This band contains children from multiple parent folders".to_owned(),
+        || "Project topology branch".to_owned(),
         |path| {
             if is_first_band {
                 if path.as_os_str().is_empty() {
@@ -418,17 +312,14 @@ fn depth_context(
         },
     );
     VisualDepthContext {
-        y: y.round() as i32,
+        id,
+        y: (depth.saturating_sub(1) as f32 * 104.0).round() as i32,
         depth,
         folder_path,
         default_name,
         default_description,
         terminal,
     }
-}
-
-fn level_is_terminal(snapshot: &ProjectSnapshot, paths: &[PathBuf]) -> bool {
-    !paths.iter().any(|path| has_direct_children(snapshot, path))
 }
 
 fn has_direct_children(snapshot: &ProjectSnapshot, path: &Path) -> bool {

@@ -52,6 +52,8 @@ pub(crate) fn build(
         path: Some(file.relative_path.clone()),
         file_id: Some(file.id.clone()),
         symbol_id: None,
+        section_id: None,
+        expandable: false,
     });
 
     let all_local = snapshot.symbols_in_file(&file.id);
@@ -171,6 +173,8 @@ pub(crate) fn build(
                     path: None,
                     file_id: None,
                     symbol_id: None,
+                    section_id: None,
+                    expandable: false,
                 });
                 placement.outgoing += 1;
                 placement.unresolved += 1;
@@ -349,6 +353,8 @@ fn ensure_file_node(
             path: Some(file.relative_path.clone()),
             file_id: Some(file.id.clone()),
             symbol_id: None,
+            section_id: None,
+            expandable: false,
         });
         if incoming {
             placement.incoming += 1;
@@ -391,6 +397,8 @@ fn symbol_node(
             .map(|file| file.relative_path.clone()),
         file_id: Some(symbol.file_id.clone()),
         symbol_id: Some(symbol.id.clone()),
+        section_id: None,
+        expandable: false,
     }
 }
 

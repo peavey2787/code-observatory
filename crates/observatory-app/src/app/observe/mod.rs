@@ -295,17 +295,7 @@ impl ObservatoryApp {
         match action {
             breadcrumbs::BreadcrumbAction::FocusDirectory(path) => {
                 self.observe.settings.observe.view = ObserveViewKind::Topology;
-                if self.observe.settings.observe.progressive_tree {
-                    self.observe.focus_path = std::path::PathBuf::new();
-                    self.observe.progressive_path = path.clone();
-                    self.observe.progressive_visible_depth =
-                        path.components().count().saturating_add(2);
-                } else {
-                    self.observe.focus_path = path.clone();
-                    self.observe.progressive_path = std::path::PathBuf::new();
-                }
-                self.observe.selection = Some(ObserveSelection::Directory(path));
-                self.observe.reset_camera();
+                self.observe.set_topology_focus(path);
                 self.persist_observe_settings(false);
             }
             breadcrumbs::BreadcrumbAction::SelectFile(file_id) => {
@@ -326,15 +316,8 @@ impl ObservatoryApp {
             ObserveViewKind::Topology => topology::build(
                 snapshot,
                 &self.observe.focus_path,
-                self.observe.settings.observe.layers_shown,
+                &self.observe.expanded_directories,
                 &self.observe.search,
-                self.observe
-                    .settings
-                    .observe
-                    .progressive_tree.then_some((
-                        self.observe.progressive_path.as_path(),
-                        self.observe.progressive_visible_depth,
-                    )),
             ),
             ObserveViewKind::Symbols => symbols::build(
                 snapshot,

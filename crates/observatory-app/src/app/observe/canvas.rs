@@ -39,8 +39,7 @@ pub(crate) fn show(
     if response.dragged() {
         state.pan += ui.input(|input| input.pointer.delta());
     }
-    paint_depth_bands(&painter, rect, state, &canvas_layout);
-    select_depth_band(ui, rect, state, &canvas_layout);
+    paint_depth_bands(ui, &painter, rect, state, &canvas_layout);
 
     let positions = graph
         .nodes
@@ -68,13 +67,19 @@ pub(crate) fn show(
 }
 
 fn paint_depth_bands(
+    ui: &mut egui::Ui,
     painter: &egui::Painter,
     canvas_rect: Rect,
-    state: &ObserveState,
+    state: &mut ObserveState,
     canvas_layout: &CanvasLayout,
 ) {
     for (index, band) in canvas_layout.bands.iter().enumerate() {
         let rect = transform_rect(canvas_rect, state, band.rect);
+        let band_response = ui.interact(
+            rect,
+            ui.make_persistent_id(("observe-depth-band", band.section_id.as_deref(), band.depth)),
+            Sense::click(),
+        );
         let base = band.color.map_or_else(
             || {
                 if index % 2 == 0 {
@@ -87,7 +92,8 @@ fn paint_depth_bands(
         );
         let selected = matches!(
             state.selection.as_ref(),
-            Some(ObserveSelection::Depth { depth, .. }) if *depth == band.depth
+            Some(ObserveSelection::Depth { depth, folder_path, .. })
+                if *depth == band.depth && folder_path == &band.folder_path
         );
         painter.rect_filled(rect, 9.0, base.gamma_multiply(if selected { 0.16 } else { 0.07 }));
         painter.rect_stroke(
@@ -141,38 +147,41 @@ fn paint_depth_bands(
         }
         if band.terminal {
             header_painter.text(
-                rect.right_top() + Vec2::new(-12.0 * state.zoom, 9.0 * state.zoom),
+                rect.right_top() + Vec2::new(-12.0 * state.zoom, 34.0 * state.zoom),
                 Align2::RIGHT_TOP,
                 "LEAF DEPTH",
                 FontId::proportional(9.5 * state.zoom.clamp(0.8, 1.2)),
                 base,
             );
         }
-    }
-}
 
-fn select_depth_band(
-    ui: &egui::Ui,
-    canvas_rect: Rect,
-    state: &mut ObserveState,
-    canvas_layout: &CanvasLayout,
-) {
-    let clicked = ui.input(|input| input.pointer.primary_clicked());
-    let pointer = ui.input(|input| input.pointer.hover_pos());
-    if !clicked {
-        return;
-    }
-    let Some(pointer) = pointer else {
-        return;
-    };
-    for band in &canvas_layout.bands {
-        if transform_rect(canvas_rect, state, band.rect).contains(pointer) {
+        let close_clicked = if band.collapsible_path.is_some() {
+            let size = (22.0 * state.zoom).clamp(18.0, 28.0);
+            let close_rect = Rect::from_min_size(
+                Pos2::new(
+                    rect.right() - size - 7.0 * state.zoom,
+                    rect.top() + 7.0 * state.zoom,
+                ),
+                Vec2::splat(size),
+            );
+            ui.put(close_rect, egui::Button::new("×").small())
+                .on_hover_text("Close this depth branch")
+                .clicked()
+        } else {
+            false
+        };
+        if close_clicked {
+            if let Some(path) = band.collapsible_path.as_deref() {
+                state.collapse_directory(path);
+                state.selection = Some(ObserveSelection::Directory(path.to_path_buf()));
+                ui.ctx().request_repaint();
+            }
+        } else if band_response.clicked() {
             state.selection = Some(ObserveSelection::Depth {
                 depth: band.depth,
                 folder_path: band.folder_path.clone(),
                 default_name: band.default_name.clone(),
             });
-            break;
         }
     }
 }
@@ -259,9 +268,14 @@ fn paint_node(
         StrokeKind::Inside,
     );
 
+    let expanded = node.path.as_deref().is_some_and(|path| {
+        state.expanded_directories.contains(path)
+    });
     let icon = match node.kind {
+        VisualNodeKind::Project | VisualNodeKind::Directory if node.expandable && expanded => "▾",
+        VisualNodeKind::Project | VisualNodeKind::Directory if node.expandable => "▸",
         VisualNodeKind::Project => "◆",
-        VisualNodeKind::Directory => "▣",
+        VisualNodeKind::Directory => "□",
         VisualNodeKind::File => "▤",
         VisualNodeKind::Container => "◇",
         VisualNodeKind::Symbol => "ƒ",
@@ -305,7 +319,7 @@ fn paint_node(
         confidence_color(node.confidence),
     );
 
-    let hide_size = (19.0 * state.zoom).clamp(15.0, 24.0);
+    let hide_size = (21.0 * state.zoom).clamp(17.0, 26.0);
     let hide_rect = Rect::from_min_size(
         Pos2::new(
             node_rect.right() - hide_size - 5.0 * state.zoom,
@@ -313,43 +327,44 @@ fn paint_node(
         ),
         Vec2::splat(hide_size),
     );
-    painter.rect_filled(hide_rect, 4.0, Color32::from_black_alpha(120));
-    painter.rect_stroke(
-        hide_rect,
-        4.0,
-        Stroke::new(1.0_f32, category_color.gamma_multiply(0.85)),
-        StrokeKind::Inside,
+    let left_click_rect = Rect::from_min_max(
+        node_rect.min,
+        Pos2::new(hide_rect.left() - 2.0 * state.zoom, node_rect.bottom()),
     );
-    painter.text(
-        hide_rect.center(),
-        Align2::CENTER_CENTER,
-        "×",
-        FontId::proportional(13.0 * state.zoom.clamp(0.85, 1.25)),
-        Color32::WHITE,
+    let lower_right_click_rect = Rect::from_min_max(
+        Pos2::new(hide_rect.left() - 2.0 * state.zoom, hide_rect.bottom() + 2.0 * state.zoom),
+        node_rect.max,
+    );
+    let left_response = ui.interact(
+        left_click_rect,
+        ui.make_persistent_id(("observe-node-main", &node.id)),
+        Sense::click(),
+    );
+    let lower_response = ui.interact(
+        lower_right_click_rect,
+        ui.make_persistent_id(("observe-node-lower", &node.id)),
+        Sense::click(),
     );
     let hide_response = ui
-        .interact(
-            hide_rect,
-            ui.make_persistent_id(("observe-hide-node", &node.id)),
-            Sense::click(),
-        )
-        .on_hover_text("Hide this node");
+        .put(hide_rect, egui::Button::new("×").small())
+        .on_hover_text("Hide this node immediately");
     if hide_response.clicked() {
         hidden_nodes::hide(state, node);
+        if let Some(path) = node.path.as_deref() {
+            state.collapse_directory(path);
+        }
+        ui.ctx().request_repaint();
         return;
     }
 
-    let node_response = ui.interact(
-        node_rect,
-        ui.make_persistent_id(("observe-node", &node.id)),
-        Sense::click(),
-    );
-    if node_response.double_clicked() && node.kind == VisualNodeKind::File {
+    let double_clicked = left_response.double_clicked() || lower_response.double_clicked();
+    let clicked = left_response.clicked() || lower_response.clicked();
+    if double_clicked && node.kind == VisualNodeKind::File {
         state.pending_open_file = node.path.clone();
-    } else if node_response.clicked() {
+    } else if clicked {
         state.selection = match node.kind {
             VisualNodeKind::Project | VisualNodeKind::Directory => {
-                select_directory(state, node.path.clone())
+                select_directory(state, node)
             }
             VisualNodeKind::File => node.file_id.clone().map_or_else(
                 || node.path.clone().map(ObserveSelection::PathFile),
@@ -368,25 +383,13 @@ fn paint_node(
 
 fn select_directory(
     state: &mut ObserveState,
-    path: Option<std::path::PathBuf>,
+    node: &VisualNode,
 ) -> Option<ObserveSelection> {
-    let path = path?;
-    if state.settings.observe.progressive_tree {
-        let relative_depth = path
-            .strip_prefix(&state.focus_path)
-            .map_or(0, |relative| relative.components().count());
-        state.progressive_path = path.clone();
-        state.progressive_visible_depth = next_progressive_visible_depth(relative_depth);
-        state.reset_camera();
-    } else {
-        state.focus_path = path.clone();
-        state.reset_camera();
+    let path = node.path.clone()?;
+    if node.expandable {
+        state.toggle_directory(&path);
     }
     Some(ObserveSelection::Directory(path))
-}
-
-fn next_progressive_visible_depth(relative_depth: usize) -> usize {
-    relative_depth.saturating_add(2)
 }
 
 fn paint_arrow_head(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32) {

@@ -30,15 +30,15 @@ pub(crate) fn apply(
                 .path
                 .as_deref()
                 .is_some_and(palette::is_git_path);
-        forced
-            || (!hidden_by_user(node, hidden_nodes)
-                && quick_filter_matches(node, quick_filter)
-                && !hidden_git_path
-                && category_visible(
-                    palette::node_category(node, custom_categories),
-                    visibility,
-                    custom_categories,
-                ))
+        !hidden_by_user(node, hidden_nodes)
+            && (forced
+                || (quick_filter_matches(node, quick_filter)
+                    && !hidden_git_path
+                    && category_visible(
+                        palette::node_category(node, custom_categories),
+                        visibility,
+                        custom_categories,
+                    )))
     });
     let visible_ids = graph
         .nodes
@@ -50,12 +50,25 @@ pub(crate) fn apply(
         .iter()
         .map(|node| node.y.round() as i32)
         .collect::<HashSet<_>>();
+    let sectioned_graph = graph
+        .depth_contexts
+        .iter()
+        .any(|context| context.id.starts_with("topology-"));
+    let visible_sections = graph
+        .nodes
+        .iter()
+        .filter_map(|node| node.section_id.as_deref())
+        .collect::<HashSet<_>>();
     graph.edges.retain(|edge| {
         visible_ids.contains(edge.from.as_str()) && visible_ids.contains(edge.to.as_str())
     });
-    graph
-        .depth_contexts
-        .retain(|context| visible_levels.contains(&context.y));
+    graph.depth_contexts.retain(|context| {
+        if sectioned_graph {
+            visible_sections.contains(context.id.as_str())
+        } else {
+            visible_levels.contains(&context.y)
+        }
+    });
     graph
 }
 
@@ -243,182 +256,5 @@ fn visibility_mut(visibility: &mut ObserveVisibility, category: NodeCategory) ->
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use observatory_domain::Confidence;
-    use observatory_project_state::{
-        CustomFileCategory, HiddenObserveNode, ObserveQuickFilter, ObserveVisibility,
-    };
-
-    use super::apply;
-    use crate::app::observe::model::{
-        VisualEdge, VisualGraph, VisualNode, VisualNodeKind,
-    };
-
-    #[test]
-    fn hiding_git_removes_git_nodes_and_their_edges() {
-        let graph = VisualGraph {
-            nodes: vec![
-                node("root", "root", VisualNodeKind::Project, ""),
-                node("git", ".github", VisualNodeKind::Directory, ".github"),
-            ],
-            edges: vec![VisualEdge {
-                id: None,
-                from: "root".to_owned(),
-                to: "git".to_owned(),
-                label: "contains".to_owned(),
-                confidence: Confidence::Exact,
-            }],
-            depth_contexts: Vec::new(),
-        };
-        let mut visibility = ObserveVisibility::default();
-        visibility.git = false;
-        let filtered = apply(
-            graph,
-            &visibility,
-            &[],
-            ObserveQuickFilter::All,
-            &[],
-            None,
-        );
-        assert_eq!(filtered.nodes.len(), 1);
-        assert!(filtered.edges.is_empty());
-    }
-
-    #[test]
-    fn hiding_git_removes_readmes_inside_github_metadata() {
-        let graph = VisualGraph {
-            nodes: vec![node(
-                "github-readme",
-                "README.md",
-                VisualNodeKind::File,
-                ".github/README.md",
-            )],
-            edges: Vec::new(),
-            depth_contexts: Vec::new(),
-        };
-        let visibility = ObserveVisibility {
-            git: false,
-            ..ObserveVisibility::default()
-        };
-        let filtered = apply(
-            graph,
-            &visibility,
-            &[],
-            ObserveQuickFilter::All,
-            &[],
-            None,
-        );
-        assert!(filtered.nodes.is_empty());
-    }
-
-    #[test]
-    fn hidden_custom_group_removes_matching_files() {
-        let graph = VisualGraph {
-            nodes: vec![node("config", "app.yaml", VisualNodeKind::File, "app.yaml")],
-            edges: Vec::new(),
-            depth_contexts: Vec::new(),
-        };
-        let categories = vec![CustomFileCategory {
-            extensions: ".yaml".to_owned(),
-            visible: false,
-            ..CustomFileCategory::default()
-        }];
-        let filtered = apply(
-            graph,
-            &ObserveVisibility::default(),
-            &categories,
-            ObserveQuickFilter::All,
-            &[],
-            None,
-        );
-        assert!(filtered.nodes.is_empty());
-    }
-
-    #[test]
-    fn quick_views_select_exact_requested_node_types() {
-        let graph = VisualGraph {
-            nodes: vec![
-                node("root", "root", VisualNodeKind::Project, ""),
-                node("folder", "src", VisualNodeKind::Directory, "src"),
-                node("readme", "README.md", VisualNodeKind::File, "README.md"),
-                node("rust", "Cargo.toml", VisualNodeKind::File, "Cargo.toml"),
-                node("other", "logo.png", VisualNodeKind::File, "logo.png"),
-            ],
-            edges: Vec::new(),
-            depth_contexts: Vec::new(),
-        };
-        let folders = apply(
-            graph.clone(),
-            &ObserveVisibility::default(),
-            &[],
-            ObserveQuickFilter::FoldersOnly,
-            &[],
-            None,
-        );
-        assert_eq!(folders.nodes.len(), 2);
-        let readmes = apply(
-            graph.clone(),
-            &ObserveVisibility::default(),
-            &[],
-            ObserveQuickFilter::ReadmesOnly,
-            &[],
-            None,
-        );
-        assert_eq!(readmes.nodes[0].label, "README.md");
-        let rust = apply(
-            graph,
-            &ObserveVisibility::default(),
-            &[],
-            ObserveQuickFilter::RustCargoOnly,
-            &[],
-            None,
-        );
-        assert_eq!(rust.nodes[0].label, "Cargo.toml");
-    }
-
-    #[test]
-    fn hidden_folder_removes_its_complete_subtree_until_restored() {
-        let graph = VisualGraph {
-            nodes: vec![
-                node("src", "src", VisualNodeKind::Directory, "src"),
-                node("nested", "main.rs", VisualNodeKind::File, "src/main.rs"),
-                node("docs", "docs", VisualNodeKind::Directory, "docs"),
-            ],
-            edges: Vec::new(),
-            depth_contexts: Vec::new(),
-        };
-        let hidden = vec![HiddenObserveNode {
-            id: "src".to_owned(),
-            label: "src".to_owned(),
-            path: Some(PathBuf::from("src")),
-            hide_descendants: true,
-        }];
-        let filtered = apply(
-            graph,
-            &ObserveVisibility::default(),
-            &[],
-            ObserveQuickFilter::All,
-            &hidden,
-            None,
-        );
-        assert_eq!(filtered.nodes.len(), 1);
-        assert_eq!(filtered.nodes[0].label, "docs");
-    }
-
-    fn node(id: &str, label: &str, kind: VisualNodeKind, path: &str) -> VisualNode {
-        VisualNode {
-            id: id.to_owned(),
-            label: label.to_owned(),
-            detail: String::new(),
-            x: 0.0,
-            y: 1.0,
-            kind,
-            confidence: Confidence::Exact,
-            path: Some(PathBuf::from(path)),
-            file_id: None,
-            symbol_id: None,
-        }
-    }
-}
+#[path = "support/filters_tests.rs"]
+mod tests;

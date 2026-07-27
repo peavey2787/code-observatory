@@ -18,7 +18,10 @@ CLIPBOARD='crates/observatory-app/src/app/observe/clipboard.rs'
 SHELL_RUNNER='crates/observatory-app/src/app/observe/shell_runner.rs'
 CANVAS='crates/observatory-app/src/app/observe/canvas.rs'
 LAYOUT='crates/observatory-app/src/app/observe/layout.rs'
+LAYOUT_TESTS='crates/observatory-app/src/app/observe/support/layout_tests.rs'
 FILTERS='crates/observatory-app/src/app/observe/filters.rs'
+FILTER_TESTS='crates/observatory-app/src/app/observe/support/filters_tests.rs'
+MODEL='crates/observatory-app/src/app/observe/model.rs'
 PALETTE='crates/observatory-app/src/app/observe/palette.rs'
 CUSTOM='crates/observatory-app/src/app/observe/custom_categories.rs'
 REVIEW='crates/observatory-app/src/app/review.rs'
@@ -66,7 +69,7 @@ grep -Fq 'self.poll_observe_clipboard(context);' "$APP"
 grep -Fq 'Filters and view settings' "$OBSERVE"
 grep -Fq 'Topology view mode' "$SETTINGS_PANEL"
 grep -Fq 'Progressive tree' "$SETTINGS_PANEL"
-grep -Fq 'progressive_visible_depth = 1;' "$SETTINGS_PANEL"
+grep -Fq 'expanded_directories' "$GRAPH_TOOLBAR"
 grep -Fq 'Layers shown' "$SETTINGS_PANEL"
 grep -Fq 'layers_shown: 1' "$SETTINGS"
 grep -Fq 'Show connecting lines' "$SETTINGS_PANEL"
@@ -87,6 +90,9 @@ grep -Fq 'View hidden items' "$HIDDEN_ITEMS"
 grep -Fq 'Show all nodes' "$HIDDEN_ITEMS"
 grep -Fq 'Hidden items (' "$GRAPH_TOOLBAR"
 grep -Fq 'hidden_nodes::hide' "$CANVAS"
+grep -Fq 'observe-node-main' "$CANVAS"
+grep -Fq 'observe-node-lower' "$CANVAS"
+grep -Fq 'Hide this node immediately' "$CANVAS"
 grep -Fq 'hide_descendants' "$HIDDEN_NODES"
 grep -Fq 'LEAF DEPTH' "$CANVAS"
 grep -Fq 'folder_path' "$SETTINGS"
@@ -97,19 +103,25 @@ grep -Fq 'custom_category_matches' "$PALETTE"
 grep -Fq 'palette::sort_rank' "$LAYOUT"
 grep -Fq 'filters::apply' "$OBSERVE"
 grep -Fq 'force_visible_path' "$REVIEW"
-grep -Fq 'progressive_visible_depth' "$REVIEW"
+grep -Fq 'expanded_directories.insert' "$REVIEW"
 grep -Fq 'ObserveSelection::Depth' "$CANVAS"
 grep -Fq 'Background color' "$DEPTH_ACTIONS"
 grep -Fq 'Reset depth appearance' "$DEPTH_ACTIONS"
 grep -Fq 'Folder-scoped depth background' "$DEPTH_ACTIONS"
-grep -Fq 'node_response.double_clicked()' "$CANVAS"
+grep -Fq 'double_clicked()' "$CANVAS"
 grep -Fq 'state.pending_open_file' "$CANVAS"
 
 grep -Fq 'wrap_text(&node.label' "$LAYOUT"
 grep -Fq 'painter.with_clip_rect' "$CANVAS"
-grep -Fq 'long_unbroken_names_wrap_instead_of_escaping_nodes' "$LAYOUT"
-grep -Fq 'folders_and_readmes_are_grouped_first_at_every_depth' "$LAYOUT"
-grep -Fq 'responsive_levels_wrap_to_the_available_width' "$LAYOUT"
+grep -Fq 'long_unbroken_names_wrap_instead_of_escaping_nodes' "$LAYOUT_TESTS"
+grep -Fq 'folders_and_readmes_are_grouped_first_at_every_depth' "$LAYOUT_TESTS"
+grep -Fq 'responsive_levels_wrap_to_the_available_width' "$LAYOUT_TESTS"
+grep -Fq 'sibling_parent_branches_get_independent_horizontal_bands' "$LAYOUT_TESTS"
+grep -Fq 'explicit_hidden_node_overrides_force_visible_path' "$FILTER_TESTS"
+grep -Fq 'sectioned_topology_drops_only_the_hidden_parent_section' "$FILTER_TESTS"
+grep -Fq 'toggling_a_directory_twice_expands_then_collapses_its_branch' "$MODEL"
+grep -Fq 'closing_a_branch_removes_only_that_folder_and_its_descendants' "$MODEL"
+grep -Fq 'Close this depth branch' "$CANVAS"
 grep -Fq 'paint_depth_bands' "$CANVAS"
 ! grep -Fq 'Drag to pan' "$CANVAS"
 ! grep -Fq 'clamp(1, 64)' "$CANVAS"
@@ -119,4 +131,4 @@ grep -Fq 'pub fn full_width_button' crates/observatory-app/src/widgets.rs
 grep -Fq 'widgets::full_width_button(ui, "Open in editor")' "$ACTIONS"
 grep -Fq '.inner_margin(egui::Margin::same(12))' "$OBSERVE"
 
-printf 'Observe actions, grouping, customization, and progressive navigation passed.\n'
+printf 'Observe actions, independent branch layout, hide controls, and branch navigation passed.\n'

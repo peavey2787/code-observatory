@@ -205,20 +205,12 @@ impl ObservatoryApp {
         ui.add_space(8.0);
         widgets::section_title(ui, "Observe");
         if widgets::full_width_button(ui, "Focus this folder").clicked() {
-            self.observe.focus_path = path.to_path_buf();
-            self.observe.progressive_path = path.to_path_buf();
-            self.observe.progressive_visible_depth = 1;
             self.observe.settings.observe.view = ObserveViewKind::Topology;
-            self.observe.selection = Some(ObserveSelection::Directory(path.to_path_buf()));
-            self.observe.reset_camera();
+            self.observe.set_topology_focus(path.to_path_buf());
             self.persist_observe_settings(false);
         }
         if widgets::full_width_button(ui, "Show project root").clicked() {
-            self.observe.focus_path = PathBuf::new();
-            self.observe.progressive_path = PathBuf::new();
-            self.observe.progressive_visible_depth = 1;
-            self.observe.selection = Some(ObserveSelection::Directory(PathBuf::new()));
-            self.observe.reset_camera();
+            self.observe.set_topology_focus(PathBuf::new());
         }
         self.file_management(ui, path, true);
     }

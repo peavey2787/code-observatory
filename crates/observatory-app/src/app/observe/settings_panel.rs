@@ -1,7 +1,7 @@
 use eframe::egui::{self, RichText};
 use observatory_project_state::ObserveViewKind;
 
-use super::{custom_categories, filters, hidden_items, model::ObserveSelection, topology};
+use super::{custom_categories, filters, hidden_items};
 use crate::{app::ObservatoryApp, theme::MUTED};
 
 impl ObservatoryApp {
@@ -47,18 +47,13 @@ impl ObservatoryApp {
             }
             ui.add_space(8.0);
             ui.label(RichText::new("Topology view mode").strong());
-            let progressive_changed = ui
-                .checkbox(
-                    &mut self.observe.settings.observe.progressive_tree,
-                    "Progressive tree",
-                )
-                .changed();
             ui.add(
                 egui::Label::new(
                     RichText::new(
                         concat!(
-                            "Starts at the project root and reveals one next layer per folder ",
-                            "click, with no maximum."
+                            "Progressive tree expansion is always branch-based. Click any folder ",
+                            "to add its own child section; click it again or use the section × ",
+                            "button to collapse that branch."
                         ),
                     )
                     .small()
@@ -66,29 +61,11 @@ impl ObservatoryApp {
                 )
                 .wrap(),
             );
-            if progressive_changed {
-                preferences_changed = true;
-                if self.observe.settings.observe.progressive_tree {
-                    self.observe.focus_path = std::path::PathBuf::new();
-                    self.observe.progressive_path = std::path::PathBuf::new();
-                    self.observe.progressive_visible_depth = 1;
-                    self.observe.selection =
-                        Some(ObserveSelection::Directory(std::path::PathBuf::new()));
-                    self.observe.reset_camera();
-                }
-            }
         }
 
-        let uses_layers = self.observe.settings.observe.view == ObserveViewKind::Dependencies
-            || (self.observe.settings.observe.view == ObserveViewKind::Topology
-                && !self.observe.settings.observe.progressive_tree);
+        let uses_layers = self.observe.settings.observe.view == ObserveViewKind::Dependencies;
         if uses_layers {
-            let maximum_layers =
-                if self.observe.settings.observe.view == ObserveViewKind::Topology {
-                    topology::maximum_depth(snapshot, &self.observe.focus_path)
-                } else {
-                    snapshot.files.len().max(1)
-                };
+            let maximum_layers = snapshot.files.len().max(1);
             ui.horizontal_wrapped(|ui| {
                 ui.label("Layers shown");
                 preferences_changed |= ui

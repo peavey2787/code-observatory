@@ -24,5 +24,12 @@ pub(crate) fn hide(state: &mut ObserveState, node: &VisualNode) {
         });
         state.settings_dirty = true;
     }
+    if node.path.as_deref().is_some_and(|hidden_path| {
+        state.force_visible_path.as_deref().is_some_and(|forced_path| {
+            forced_path == hidden_path || forced_path.starts_with(hidden_path)
+        })
+    }) {
+        state.force_visible_path = None;
+    }
     state.selection = None;
 }

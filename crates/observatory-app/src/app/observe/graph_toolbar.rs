@@ -10,7 +10,6 @@ impl ObservatoryApp {
         ui: &mut egui::Ui,
         snapshot: &observatory_domain::ProjectSnapshot,
     ) {
-        let mut preferences_changed = false;
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_sized([88.0, 34.0], egui::Button::new("Zoom out"))
@@ -42,29 +41,21 @@ impl ObservatoryApp {
                     .add_sized([132.0, 34.0], egui::Button::new("Expand all levels"))
                     .clicked()
                 {
-                    self.observe.focus_path = std::path::PathBuf::new();
+                    self.observe.expanded_directories = topology::all_expandable_directories(
+                        snapshot,
+                        &self.observe.focus_path,
+                    );
                     self.observe.selection = Some(ObserveSelection::Directory(
-                        std::path::PathBuf::new(),
+                        self.observe.focus_path.clone(),
                     ));
-                    self.observe.settings.observe.layers_shown =
-                        topology::maximum_depth(snapshot, &self.observe.focus_path);
-                    self.observe.settings.observe.progressive_tree = false;
-                    self.observe.progressive_path = std::path::PathBuf::new();
-                    self.observe.progressive_visible_depth = 1;
                     self.observe.reset_camera();
-                    preferences_changed = true;
                 }
                 if ui
                     .add_sized([104.0, 34.0], egui::Button::new("Project root"))
                     .clicked()
                 {
-                    self.observe.focus_path = std::path::PathBuf::new();
-                    self.observe.progressive_path = std::path::PathBuf::new();
-                    self.observe.progressive_visible_depth = 1;
-                    self.observe.selection = Some(ObserveSelection::Directory(
-                        std::path::PathBuf::new(),
-                    ));
-                    self.observe.reset_camera();
+                    self.observe
+                        .set_topology_focus(std::path::PathBuf::new());
                 }
             }
 
@@ -88,9 +79,5 @@ impl ObservatoryApp {
                 self.observe.open_palette_editor();
             }
         });
-
-        if preferences_changed {
-            self.persist_observe_settings(false);
-        }
     }
 }
