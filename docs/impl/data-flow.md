@@ -28,3 +28,7 @@ Project source, tests, manifests, and Git metadata remain under the selected roo
 ## Continuous regression and validation lane
 
 After corrected references and Git impact are assembled, the engine records a distinct metric snapshot under the external project cache. The previous and current points are compared using advanced regression thresholds. Optional `[[validation_commands]]` execute as direct processes without a shell, with null stdin, bounded output retention, and a configured timeout. Non-passing runs become review alerts and remain available in Continuous Review.
+
+## Physical topology versus source analysis
+
+The crawler produces two deliberately separate inventories. `project_entries` is an unbounded physical walk used by Observe and records every real in-project directory and regular file without applying Git ignore rules, source include patterns, UTF-8 requirements, or the source-analysis file-size limit. `files` remains the stricter source-analysis inventory used for language parsing, metrics, symbols, references, and guardrails. This separation prevents a parser or metrics policy from truncating filesystem navigation.

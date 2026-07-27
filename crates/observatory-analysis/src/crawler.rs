@@ -11,8 +11,8 @@ use globset::{Glob, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
 use observatory_config::ObservatoryConfig;
 use observatory_domain::{
-    AgentAccessMode, AffectedSurface, FileRecord, GitSummary, ProjectSnapshot, SymbolRecord,
-    is_inspectable_project_path,
+    AgentAccessMode, AffectedSurface, FileRecord, GitSummary, ProjectEntry, ProjectEntryKind,
+    ProjectSnapshot, SymbolRecord, is_inspectable_project_path,
 };
 use observatory_languages::{ParsedFile, RawCall, RawImport, detect_language, parse_source};
 use rayon::prelude::*;
@@ -31,6 +31,7 @@ pub(crate) struct IndexedFile {
 pub fn scan_project(root: &Path, config: &ObservatoryConfig) -> Result<ProjectSnapshot> {
     let started = Instant::now();
     let root = root.canonicalize().with_context(|| format!("open project {}", root.display()))?;
+    let project_entries = discover_project_entries(&root);
     let paths = discover_files(&root, config)?;
     let mut indexed = paths
         .par_iter()
@@ -57,6 +58,7 @@ pub fn scan_project(root: &Path, config: &ObservatoryConfig) -> Result<ProjectSn
         root,
         captured_at: Utc::now(),
         scan_duration_ms: started.elapsed().as_millis(),
+        project_entries,
         files,
         symbols,
         references,
@@ -72,6 +74,60 @@ pub fn scan_project(root: &Path, config: &ObservatoryConfig) -> Result<ProjectSn
     };
     snapshot.alerts = guardrails::evaluate(&snapshot, config);
     Ok(snapshot)
+}
+
+
+fn discover_project_entries(root: &Path) -> Vec<ProjectEntry> {
+    let mut builder = WalkBuilder::new(root);
+    builder
+        .hidden(false)
+        .ignore(false)
+        .git_ignore(false)
+        .git_global(false)
+        .git_exclude(false)
+        .follow_links(false)
+        .parents(false);
+
+    let mut entries = Vec::new();
+    for result in builder.build() {
+        let entry = match result {
+            Ok(entry) => entry,
+            Err(error) => {
+                eprintln!("Code Observatory could not inspect a filesystem entry: {error:#}");
+                continue;
+            }
+        };
+        let path = entry.path();
+        let Ok(relative_path) = path.strip_prefix(root) else {
+            continue;
+        };
+        if relative_path.as_os_str().is_empty() || !is_inspectable_project_path(relative_path) {
+            continue;
+        }
+        let Some(file_type) = entry.file_type() else {
+            continue;
+        };
+        let kind = if file_type.is_dir() {
+            ProjectEntryKind::Directory
+        } else if file_type.is_file() {
+            ProjectEntryKind::File
+        } else {
+            continue;
+        };
+        let size_bytes = if kind == ProjectEntryKind::File {
+            entry.metadata().map_or(0, |metadata| metadata.len())
+        } else {
+            0
+        };
+        entries.push(ProjectEntry {
+            relative_path: relative_path.to_path_buf(),
+            kind,
+            size_bytes,
+        });
+    }
+    entries.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
+    entries.dedup_by(|left, right| left.relative_path == right.relative_path);
+    entries
 }
 
 fn discover_files(root: &Path, config: &ObservatoryConfig) -> Result<Vec<PathBuf>> {
@@ -224,4 +280,31 @@ fn is_test_path(path: &Path) -> bool {
         || text.ends_with(".test.ts")
         || text.ends_with(".spec.ts")
         || text.ends_with("_test.py")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::discover_project_entries;
+
+    #[test]
+    fn physical_topology_ignores_source_index_filters_and_has_no_depth_cap() {
+        let directory = tempfile::tempdir().expect("temporary project");
+        fs::write(directory.path().join(".gitignore"), "ignored\n").expect("gitignore");
+        let mut current = directory.path().join("ignored");
+        for depth in 1..=12 {
+            current.push(format!("level-{depth}"));
+            fs::create_dir_all(&current).expect("deep directory");
+        }
+        let leaf = current.join("binary.asset");
+        fs::write(&leaf, [0_u8, 159, 146, 150]).expect("binary leaf");
+
+        let entries = discover_project_entries(directory.path());
+        let relative_leaf = leaf.strip_prefix(directory.path()).expect("relative leaf");
+        assert!(entries.iter().any(|entry| entry.relative_path == relative_leaf));
+        assert!(entries.iter().any(|entry| {
+            entry.relative_path.components().count() >= 13
+        }));
+    }
 }

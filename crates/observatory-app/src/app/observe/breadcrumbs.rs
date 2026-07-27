@@ -11,6 +11,7 @@ use crate::theme::MUTED;
 pub(crate) enum BreadcrumbAction {
     FocusDirectory(PathBuf),
     SelectFile(FileId),
+    SelectPathFile(PathBuf),
 }
 
 pub(crate) fn show(
@@ -19,7 +20,7 @@ pub(crate) fn show(
     state: &ObserveState,
     selected_file: Option<&str>,
 ) -> Option<BreadcrumbAction> {
-    let (path, file_id) = breadcrumb_target(snapshot, state, selected_file);
+    let (path, file_id, is_path_file) = breadcrumb_target(snapshot, state, selected_file);
     let root_label = snapshot
         .root
         .file_name()
@@ -41,9 +42,13 @@ pub(crate) fn show(
             let is_last = index + 1 == components.len();
             if ui.small_button(label.as_ref()).clicked() {
                 action = if is_last {
-                    file_id.clone().map(BreadcrumbAction::SelectFile).or_else(|| {
-                        Some(BreadcrumbAction::FocusDirectory(current.clone()))
-                    })
+                    file_id
+                        .clone()
+                        .map(BreadcrumbAction::SelectFile)
+                        .or_else(|| {
+                            is_path_file.then(|| BreadcrumbAction::SelectPathFile(current.clone()))
+                        })
+                        .or_else(|| Some(BreadcrumbAction::FocusDirectory(current.clone())))
                 } else {
                     Some(BreadcrumbAction::FocusDirectory(current.clone()))
                 };
@@ -57,21 +62,22 @@ fn breadcrumb_target<'a>(
     snapshot: &'a ProjectSnapshot,
     state: &'a ObserveState,
     selected_file: Option<&str>,
-) -> (&'a Path, Option<FileId>) {
+) -> (&'a Path, Option<FileId>, bool) {
     if state.settings.observe.view == ObserveViewKind::Topology {
         return match state.selection.as_ref() {
             Some(super::model::ObserveSelection::File(file_id)) => snapshot
                 .file(file_id)
-                .map_or((&state.focus_path, None), |file| {
-                    (&file.relative_path, Some(file.id.clone()))
+                .map_or((&state.focus_path, None, false), |file| {
+                    (&file.relative_path, Some(file.id.clone()), false)
                 }),
-            Some(super::model::ObserveSelection::Directory(path)) => (path, None),
-            _ => (&state.focus_path, None),
+            Some(super::model::ObserveSelection::PathFile(path)) => (path, None, true),
+            Some(super::model::ObserveSelection::Directory(path)) => (path, None, false),
+            _ => (&state.focus_path, None, false),
         };
     }
     selected_file
         .and_then(|file_id| snapshot.file(file_id))
-        .map_or((&state.focus_path, None), |file| {
-            (&file.relative_path, Some(file.id.clone()))
+        .map_or((&state.focus_path, None, false), |file| {
+            (&file.relative_path, Some(file.id.clone()), false)
         })
 }

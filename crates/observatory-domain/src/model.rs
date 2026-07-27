@@ -116,6 +116,20 @@ pub struct SymbolRecord {
     pub is_test: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectEntryKind {
+    Directory,
+    File,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectEntry {
+    pub relative_path: PathBuf,
+    pub kind: ProjectEntryKind,
+    pub size_bytes: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileRecord {
     pub id: FileId,
@@ -244,6 +258,7 @@ pub struct ProjectSnapshot {
     pub root: PathBuf,
     pub captured_at: DateTime<Utc>,
     pub scan_duration_ms: u128,
+    pub project_entries: Vec<ProjectEntry>,
     pub files: Vec<FileRecord>,
     pub symbols: Vec<SymbolRecord>,
     pub references: Vec<ReferenceEdge>,

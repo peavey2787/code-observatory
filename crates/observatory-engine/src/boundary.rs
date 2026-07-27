@@ -12,6 +12,12 @@ use observatory_domain::{
 pub(crate) fn enforce(snapshot: &mut ProjectSnapshot) -> Result<()> {
     let mut rejected = 0_usize;
 
+    snapshot.project_entries.retain(|entry| {
+        let keep = is_inspectable_project_path(&entry.relative_path);
+        rejected += if keep { 0 } else { 1 };
+        keep
+    });
+
     snapshot.files.retain(|file| {
         let keep = is_inspectable_project_path(&file.relative_path);
         rejected += if keep { 0 } else { 1 };
@@ -135,6 +141,11 @@ mod tests {
             root: PathBuf::from("/tmp/project"),
             captured_at: chrono::Utc::now(),
             scan_duration_ms: 1,
+            project_entries: vec![observatory_domain::ProjectEntry {
+                relative_path: owned.clone(),
+                kind: observatory_domain::ProjectEntryKind::File,
+                size_bytes: 10,
+            }],
             files: vec![FileRecord {
                 id: "owned".to_owned(),
                 relative_path: owned.clone(),
@@ -185,6 +196,7 @@ mod tests {
         };
 
         let error = enforce(&mut snapshot).expect_err("mixed data must fail closed");
+        assert!(snapshot.project_entries.is_empty());
         assert!(snapshot.files.is_empty());
         assert!(snapshot.git.changes.is_empty());
         assert!(snapshot.affected.changed_files.is_empty());

@@ -3,7 +3,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use observatory_domain::{Confidence, FileId, ProjectSnapshot};
+use observatory_domain::{
+    Confidence, FileId, ProjectEntry, ProjectEntryKind, ProjectSnapshot,
+};
 
 use super::model::{VisualEdge, VisualGraph, VisualNode, VisualNodeKind};
 
@@ -30,16 +32,16 @@ fn build_complete(
 ) -> VisualGraph {
     let mut graph = graph_with_root(snapshot, focus);
     let query = search.trim().to_ascii_lowercase();
+    let entries = entry_map(snapshot);
+    let indexed_files = indexed_file_map(snapshot);
     let mut levels: BTreeMap<usize, Vec<PathBuf>> = BTreeMap::new();
-    let mut kinds = HashMap::new();
-    let mut file_ids = HashMap::new();
     let mut parents = HashMap::new();
 
-    for file in &snapshot.files {
-        if !file.relative_path.starts_with(focus) || !file_matches(snapshot, file, &query) {
+    for entry in &snapshot.project_entries {
+        if !entry.relative_path.starts_with(focus) || !entry_matches(snapshot, entry, &query) {
             continue;
         }
-        let Ok(relative) = file.relative_path.strip_prefix(focus) else {
+        let Ok(relative) = entry.relative_path.strip_prefix(focus) else {
             continue;
         };
         let components = relative.components().collect::<Vec<_>>();
@@ -51,21 +53,8 @@ fn build_complete(
         for (index, component) in components.iter().take(visible_components).enumerate() {
             let mut child = parent.clone();
             child.push(component.as_os_str());
-            let level = index + 1;
-            let is_file = index + 1 == components.len();
-            levels.entry(level).or_default().push(child.clone());
-            kinds.insert(
-                child.clone(),
-                if is_file {
-                    VisualNodeKind::File
-                } else {
-                    VisualNodeKind::Directory
-                },
-            );
+            levels.entry(index + 1).or_default().push(child.clone());
             parents.insert(child.clone(), parent.clone());
-            if is_file {
-                file_ids.insert(child.clone(), file.id.clone());
-            }
             parent = child;
         }
     }
@@ -75,7 +64,15 @@ fn build_complete(
         paths.dedup();
     }
     for (level, paths) in levels {
-        push_level(snapshot, &mut graph, level, paths, &kinds, &file_ids, &parents);
+        push_level(
+            snapshot,
+            &mut graph,
+            level,
+            paths,
+            &entries,
+            &indexed_files,
+            &parents,
+        );
     }
     graph
 }
@@ -106,7 +103,7 @@ fn build_progressive(
                 detail: node_detail(snapshot, &child.path, child.kind),
                 x: index as f32 * 250.0,
                 y: level as f32 * 104.0,
-                kind: child.kind,
+                kind: visual_kind(child.kind),
                 confidence: Confidence::Exact,
                 path: Some(child.path.clone()),
                 file_id: child.file_id,
@@ -150,15 +147,14 @@ fn push_level(
     graph: &mut VisualGraph,
     level: usize,
     paths: Vec<PathBuf>,
-    kinds: &HashMap<PathBuf, VisualNodeKind>,
-    file_ids: &HashMap<PathBuf, FileId>,
+    entries: &HashMap<PathBuf, &ProjectEntry>,
+    indexed_files: &HashMap<PathBuf, FileId>,
     parents: &HashMap<PathBuf, PathBuf>,
 ) {
     for (index, path) in paths.into_iter().enumerate() {
-        let kind = kinds
+        let kind = entries
             .get(&path)
-            .copied()
-            .unwrap_or(VisualNodeKind::Directory);
+            .map_or(ProjectEntryKind::Directory, |entry| entry.kind);
         let id = path_id(&path);
         graph.nodes.push(VisualNode {
             id: id.clone(),
@@ -166,10 +162,10 @@ fn push_level(
             detail: node_detail(snapshot, &path, kind),
             x: index as f32 * 250.0,
             y: level as f32 * 104.0,
-            kind,
+            kind: visual_kind(kind),
             confidence: Confidence::Exact,
             path: Some(path.clone()),
-            file_id: file_ids.get(&path).cloned(),
+            file_id: indexed_files.get(&path).cloned(),
             symbol_id: None,
         });
         let parent = parents.get(&path).cloned().unwrap_or_default();
@@ -186,17 +182,20 @@ fn push_level(
 #[derive(Debug)]
 struct DirectChild {
     path: PathBuf,
-    kind: VisualNodeKind,
+    kind: ProjectEntryKind,
     file_id: Option<FileId>,
 }
 
 fn direct_children(snapshot: &ProjectSnapshot, parent: &Path, query: &str) -> Vec<DirectChild> {
+    let entries = entry_map(snapshot);
+    let indexed_files = indexed_file_map(snapshot);
     let mut children = BTreeMap::<PathBuf, DirectChild>::new();
-    for file in &snapshot.files {
-        if !file.relative_path.starts_with(parent) || !file_matches(snapshot, file, query) {
+
+    for entry in &snapshot.project_entries {
+        if !entry.relative_path.starts_with(parent) || !entry_matches(snapshot, entry, query) {
             continue;
         }
-        let Ok(relative) = file.relative_path.strip_prefix(parent) else {
+        let Ok(relative) = entry.relative_path.strip_prefix(parent) else {
             continue;
         };
         let mut components = relative.components();
@@ -205,26 +204,32 @@ fn direct_children(snapshot: &ProjectSnapshot, parent: &Path, query: &str) -> Ve
         };
         let mut child_path = parent.to_path_buf();
         child_path.push(first.as_os_str());
-        let is_file = components.next().is_none();
-        let child = DirectChild {
+        let kind = entries
+            .get(&child_path)
+            .map_or(ProjectEntryKind::Directory, |child| child.kind);
+        children.entry(child_path.clone()).or_insert_with(|| DirectChild {
             path: child_path.clone(),
-            kind: if is_file {
-                VisualNodeKind::File
-            } else {
-                VisualNodeKind::Directory
-            },
-            file_id: is_file.then(|| file.id.clone()),
-        };
-        if let Some(existing) = children.get_mut(&child_path) {
-            if existing.kind != VisualNodeKind::File {
-                existing.kind = child.kind;
-                existing.file_id = child.file_id;
-            }
-        } else {
-            children.insert(child_path, child);
-        }
+            kind,
+            file_id: indexed_files.get(&child_path).cloned(),
+        });
     }
     children.into_values().collect()
+}
+
+fn entry_map(snapshot: &ProjectSnapshot) -> HashMap<PathBuf, &ProjectEntry> {
+    snapshot
+        .project_entries
+        .iter()
+        .map(|entry| (entry.relative_path.clone(), entry))
+        .collect()
+}
+
+fn indexed_file_map(snapshot: &ProjectSnapshot) -> HashMap<PathBuf, FileId> {
+    snapshot
+        .files
+        .iter()
+        .map(|file| (file.relative_path.clone(), file.id.clone()))
+        .collect()
 }
 
 fn progressive_parent_path(focus: &Path, branch: &Path, level: usize) -> Option<PathBuf> {
@@ -240,41 +245,51 @@ fn progressive_parent_path(focus: &Path, branch: &Path, level: usize) -> Option<
     Some(parent)
 }
 
-fn file_matches(
-    snapshot: &ProjectSnapshot,
-    file: &observatory_domain::FileRecord,
-    query: &str,
-) -> bool {
+fn entry_matches(snapshot: &ProjectSnapshot, entry: &ProjectEntry, query: &str) -> bool {
     query.is_empty()
-        || file
+        || entry
             .relative_path
             .to_string_lossy()
             .to_ascii_lowercase()
             .contains(query)
         || snapshot
-            .symbols_in_file(&file.id)
+            .files
             .iter()
-            .any(|symbol| symbol.name.to_ascii_lowercase().contains(query))
+            .find(|file| file.relative_path == entry.relative_path)
+            .is_some_and(|file| {
+                snapshot
+                    .symbols_in_file(&file.id)
+                    .iter()
+                    .any(|symbol| symbol.name.to_ascii_lowercase().contains(query))
+            })
 }
 
-fn node_detail(snapshot: &ProjectSnapshot, path: &Path, kind: VisualNodeKind) -> String {
-    if kind != VisualNodeKind::File {
+fn node_detail(snapshot: &ProjectSnapshot, path: &Path, kind: ProjectEntryKind) -> String {
+    if kind == ProjectEntryKind::Directory {
         return "folder".to_owned();
     }
+    if let Some(file) = snapshot.files.iter().find(|file| file.relative_path == path) {
+        return format!(
+            "{} · {} lines",
+            file.language.display_name(),
+            file.total_lines
+        );
+    }
     snapshot
-        .files
+        .project_entries
         .iter()
-        .find(|file| file.relative_path == path)
+        .find(|entry| entry.relative_path == path)
         .map_or_else(
             || "file".to_owned(),
-            |file| {
-                format!(
-                    "{} · {} lines",
-                    file.language.display_name(),
-                    file.total_lines
-                )
-            },
+            |entry| format!("file · {} bytes · not source-indexed", entry.size_bytes),
         )
+}
+
+fn visual_kind(kind: ProjectEntryKind) -> VisualNodeKind {
+    match kind {
+        ProjectEntryKind::Directory => VisualNodeKind::Directory,
+        ProjectEntryKind::File => VisualNodeKind::File,
+    }
 }
 
 fn root_label(snapshot: &ProjectSnapshot, focus: &Path) -> String {
@@ -307,9 +322,9 @@ fn visible_component_count(component_count: usize, layers_shown: usize) -> usize
 
 pub(crate) fn maximum_depth(snapshot: &ProjectSnapshot, focus: &Path) -> usize {
     snapshot
-        .files
+        .project_entries
         .iter()
-        .filter_map(|file| file.relative_path.strip_prefix(focus).ok())
+        .filter_map(|entry| entry.relative_path.strip_prefix(focus).ok())
         .map(|relative| relative.components().count())
         .max()
         .unwrap_or(1)
@@ -318,9 +333,14 @@ pub(crate) fn maximum_depth(snapshot: &ProjectSnapshot, focus: &Path) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
-    use super::{progressive_parent_path, visible_component_count};
+    use observatory_domain::{
+        AgentAccessMode, AffectedSurface, CoverageSummary, GitSummary, ProjectEntry,
+        ProjectEntryKind, ProjectSnapshot, RepositoryMetrics,
+    };
+
+    use super::{build, maximum_depth, progressive_parent_path, visible_component_count};
 
     #[test]
     fn one_layer_shows_immediate_children() {
@@ -330,14 +350,63 @@ mod tests {
     }
 
     #[test]
-    fn changing_a_branch_replaces_the_next_level_parent() {
+    fn progressive_parent_follows_the_selected_branch_without_a_cap() {
+        let focus = Path::new("");
+        let branch = Path::new("one/two/three/four/five/six/seven");
         assert_eq!(
-            progressive_parent_path(Path::new(""), Path::new("src/gui"), 2),
-            Some(Path::new("src").to_path_buf())
+            progressive_parent_path(focus, branch, 8),
+            Some(branch.to_path_buf())
         );
-        assert_eq!(
-            progressive_parent_path(Path::new(""), Path::new("tests/gui"), 2),
-            Some(Path::new("tests").to_path_buf())
-        );
+        assert_eq!(progressive_parent_path(focus, branch, 9), None);
+    }
+
+    #[test]
+    fn physical_tree_reaches_beyond_source_indexing_and_four_layers() {
+        let mut current = PathBuf::new();
+        let mut project_entries = Vec::new();
+        for depth in 1..=12 {
+            current.push(format!("level-{depth}"));
+            project_entries.push(ProjectEntry {
+                relative_path: current.clone(),
+                kind: ProjectEntryKind::Directory,
+                size_bytes: 0,
+            });
+        }
+        let mut leaf = current.clone();
+        leaf.push("binary.asset");
+        project_entries.push(ProjectEntry {
+            relative_path: leaf.clone(),
+            kind: ProjectEntryKind::File,
+            size_bytes: 4_096,
+        });
+        let snapshot = snapshot(project_entries);
+
+        assert_eq!(maximum_depth(&snapshot, Path::new("")), 13);
+        let graph = build(&snapshot, Path::new(""), 1, "", Some((&current, 14)));
+        assert!(graph.nodes.iter().any(|node| node.path.as_ref() == Some(&leaf)));
+        assert!(graph.nodes.iter().any(|node| {
+            node.path.as_deref() == Some(Path::new("level-1/level-2/level-3/level-4/level-5"))
+        }));
+    }
+
+    fn snapshot(project_entries: Vec<ProjectEntry>) -> ProjectSnapshot {
+        ProjectSnapshot {
+            root: PathBuf::from("/tmp/deep-project"),
+            captured_at: chrono::Utc::now(),
+            scan_duration_ms: 1,
+            project_entries,
+            files: Vec::new(),
+            symbols: Vec::new(),
+            references: Vec::new(),
+            temporal_coupling: Vec::new(),
+            metrics: RepositoryMetrics::default(),
+            trends: Vec::new(),
+            coverage: CoverageSummary::default(),
+            git: GitSummary::default(),
+            affected: AffectedSurface::default(),
+            validation_runs: Vec::new(),
+            alerts: Vec::new(),
+            agent_access: AgentAccessMode::ObserveOnly,
+        }
     }
 }

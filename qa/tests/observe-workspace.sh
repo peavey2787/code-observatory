@@ -10,9 +10,20 @@ GRAPH_TOOLBAR='crates/observatory-app/src/app/observe/graph_toolbar.rs'
   crates/observatory-app/src README.md docs/spec
 
 grep -Fq 'Self::Observe' crates/observatory-app/src/app.rs
-for module in topology symbols dependencies canvas actions model breadcrumbs palette reference_actions management file_manager clipboard custom_categories settings_panel graph_toolbar; do
+for module in topology symbols dependencies canvas actions model breadcrumbs palette reference_actions management file_manager physical_file_actions clipboard custom_categories settings_panel graph_toolbar; do
   [[ -f "crates/observatory-app/src/app/observe/$module.rs" ]]
 done
+
+
+# Physical topology must be independent from source indexing. Otherwise ignored,
+# binary, oversized, or non-UTF-8 descendants disappear and navigation truncates.
+grep -Fq 'project_entries: Vec<ProjectEntry>' crates/observatory-domain/src/model.rs
+grep -Fq 'discover_project_entries' crates/observatory-analysis/src/crawler.rs
+grep -Fq '.git_ignore(false)' crates/observatory-analysis/src/crawler.rs
+grep -Fq '.ignore(false)' crates/observatory-analysis/src/crawler.rs
+grep -Fq 'for entry in &snapshot.project_entries' crates/observatory-app/src/app/observe/topology.rs
+grep -Fq 'physical_tree_reaches_beyond_source_indexing_and_four_layers' crates/observatory-app/src/app/observe/topology.rs
+! grep -Fq 'for file in &snapshot.files' crates/observatory-app/src/app/observe/topology.rs
 
 grep -Fq 'ObserveViewKind::Topology' crates/observatory-app/src/app/observe/mod.rs
 grep -Fq 'ObserveViewKind::Symbols' crates/observatory-app/src/app/observe/mod.rs

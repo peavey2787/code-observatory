@@ -49,6 +49,7 @@ pub(crate) struct VisualGraph {
 pub(crate) enum ObserveSelection {
     Directory(PathBuf),
     File(FileId),
+    PathFile(PathBuf),
     Symbol(SymbolId),
     Reference(String),
     UnresolvedReference(String),
@@ -71,7 +72,7 @@ pub(crate) struct ObserveState {
     pub message: Option<String>,
     pub palette_editor_open: bool,
     pub palette_draft: ObserveColors,
-    pub pending_open_file: Option<FileId>,
+    pub pending_open_file: Option<PathBuf>,
     pub settings_dirty: bool,
     pub action_message: Option<String>,
     pub action_name: String,

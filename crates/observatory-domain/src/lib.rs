@@ -9,7 +9,8 @@ pub use graph::{AffectedSurface, Confidence, ImpactItem, ReferenceEdge, Referenc
 pub use metric::{CoverageSummary, MetricSummary, RepositoryMetrics, TrendPoint};
 pub use model::{
     AgentAccessMode, ChangedLineRange, FileId, FileRecord, GitChange, GitChangeKind, GitSummary, LanguageKind,
-    PriorSymbolTouch, ProjectSnapshot, SourceRange, SymbolId, SymbolKind, SymbolRecord, ValidationRun,
+    PriorSymbolTouch, ProjectEntry, ProjectEntryKind, ProjectSnapshot, SourceRange, SymbolId, SymbolKind,
+    SymbolRecord, ValidationRun,
     ValidationStatus, Visibility,
 };
 

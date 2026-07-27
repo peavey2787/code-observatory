@@ -283,13 +283,16 @@ fn paint_node(
         Sense::click(),
     );
     if node_response.double_clicked() && node.kind == VisualNodeKind::File {
-        state.pending_open_file = node.file_id.clone();
+        state.pending_open_file = node.path.clone();
     } else if node_response.clicked() {
         state.selection = match node.kind {
             VisualNodeKind::Project | VisualNodeKind::Directory => {
                 select_directory(state, node.path.clone())
             }
-            VisualNodeKind::File => node.file_id.clone().map(ObserveSelection::File),
+            VisualNodeKind::File => node.file_id.clone().map_or_else(
+                || node.path.clone().map(ObserveSelection::PathFile),
+                |file_id| Some(ObserveSelection::File(file_id)),
+            ),
             VisualNodeKind::Container | VisualNodeKind::Symbol => {
                 node.symbol_id.clone().map(ObserveSelection::Symbol)
             }
@@ -366,6 +369,7 @@ fn selection_matches(selection: Option<&ObserveSelection>, node: &VisualNode) ->
     match selection {
         Some(ObserveSelection::Directory(path)) => node.path.as_ref() == Some(path),
         Some(ObserveSelection::File(id)) => node.file_id.as_ref() == Some(id),
+        Some(ObserveSelection::PathFile(path)) => node.path.as_ref() == Some(path),
         Some(ObserveSelection::Symbol(id)) => node.symbol_id.as_ref() == Some(id),
         Some(ObserveSelection::UnresolvedReference(id)) => node.id == format!("unresolved:{id}"),
         Some(ObserveSelection::Reference(_) | ObserveSelection::Depth(_)) | None => false,

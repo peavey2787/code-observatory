@@ -11,6 +11,7 @@ mod layout;
 mod management;
 mod model;
 mod palette;
+mod physical_file_actions;
 mod reference_actions;
 mod settings_panel;
 mod shell_runner;
@@ -197,15 +198,18 @@ impl ObservatoryApp {
             self.observe.settings_dirty = false;
             self.persist_observe_settings(false);
         }
-        let Some(file_id) = self.observe.pending_open_file.take() else {
+        let Some(path) = self.observe.pending_open_file.take() else {
             return;
         };
-        let Some(file) = snapshot.file(&file_id) else {
+        if !snapshot.project_entries.iter().any(|entry| {
+            entry.relative_path == path
+                && entry.kind == observatory_domain::ProjectEntryKind::File
+        }) {
             self.observe.action_message =
                 Some("The double-clicked file is no longer present.".to_owned());
             return;
-        };
-        self.load_editor(&file.relative_path);
+        }
+        self.load_editor(&path);
         self.current_view = View::Editor;
     }
 
@@ -216,6 +220,10 @@ impl ObservatoryApp {
         match self.observe.selection.as_ref() {
             Some(ObserveSelection::File(file_id)) => {
                 self.selected_file = Some(file_id.clone());
+                self.selected_symbol = None;
+            }
+            Some(ObserveSelection::PathFile(_)) => {
+                self.selected_file = None;
                 self.selected_symbol = None;
             }
             Some(ObserveSelection::Symbol(symbol_id)) => {
@@ -285,6 +293,11 @@ impl ObservatoryApp {
             breadcrumbs::BreadcrumbAction::SelectFile(file_id) => {
                 self.selected_file = Some(file_id.clone());
                 self.observe.selection = Some(ObserveSelection::File(file_id));
+                self.observe.reset_camera();
+            }
+            breadcrumbs::BreadcrumbAction::SelectPathFile(path) => {
+                self.selected_file = None;
+                self.observe.selection = Some(ObserveSelection::PathFile(path));
                 self.observe.reset_camera();
             }
         }

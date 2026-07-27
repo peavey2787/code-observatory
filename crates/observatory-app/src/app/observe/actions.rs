@@ -73,6 +73,9 @@ impl ObservatoryApp {
             Some(ObserveSelection::File(file_id)) => {
                 self.file_actions(ui, snapshot, &file_id);
             }
+            Some(ObserveSelection::PathFile(path)) => {
+                self.physical_file_actions(ui, snapshot, &path);
+            }
             Some(ObserveSelection::Symbol(symbol_id)) => {
                 self.symbol_actions(ui, snapshot, &symbol_id);
             }
@@ -395,7 +398,7 @@ impl ObservatoryApp {
         widgets::confidence_badge(ui, confidence);
     }
 
-    fn start_clipboard_export(&mut self, request: ClipboardRequest) {
+    pub(super) fn start_clipboard_export(&mut self, request: ClipboardRequest) {
         let Some(root) = self.root.clone() else {
             self.observe.action_message = Some("No project is open.".to_owned());
             return;
@@ -408,19 +411,19 @@ impl ObservatoryApp {
         }
     }
 
-    fn open_in_editor(&mut self, relative: &Path) {
+    pub(super) fn open_in_editor(&mut self, relative: &Path) {
         self.load_editor(relative);
         self.current_view = View::Editor;
     }
 
-    fn display_project_path(&self, relative: &Path) -> String {
+    pub(super) fn display_project_path(&self, relative: &Path) -> String {
         self.root.as_ref().map_or_else(
             || relative.display().to_string(),
             |root| root.join(relative).display().to_string(),
         )
     }
 
-    fn record_action_result(&mut self, result: Result<(), String>, success: &str) {
+    pub(super) fn record_action_result(&mut self, result: Result<(), String>, success: &str) {
         self.observe.action_message = Some(match result {
             Ok(()) => success.to_owned(),
             Err(error) => error,
@@ -430,10 +433,13 @@ impl ObservatoryApp {
 
 fn files_in_directory(snapshot: &ProjectSnapshot, directory: &Path) -> Vec<PathBuf> {
     snapshot
-        .files
+        .project_entries
         .iter()
-        .filter(|file| file.relative_path.starts_with(directory))
-        .map(|file| file.relative_path.clone())
+        .filter(|entry| {
+            entry.kind == observatory_domain::ProjectEntryKind::File
+                && entry.relative_path.starts_with(directory)
+        })
+        .map(|entry| entry.relative_path.clone())
         .collect()
 }
 
