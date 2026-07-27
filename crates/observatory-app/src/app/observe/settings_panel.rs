@@ -1,7 +1,7 @@
 use eframe::egui::{self, RichText};
 use observatory_project_state::ObserveViewKind;
 
-use super::{custom_categories, filters, model::ObserveSelection, topology};
+use super::{custom_categories, filters, hidden_items, model::ObserveSelection, topology};
 use crate::{app::ObservatoryApp, theme::MUTED};
 
 impl ObservatoryApp {
@@ -35,7 +35,17 @@ impl ObservatoryApp {
         );
 
         if self.observe.settings.observe.view == ObserveViewKind::Topology {
-            ui.add_space(6.0);
+            ui.add_space(8.0);
+            {
+                let preferences = &mut self.observe.settings.observe;
+                preferences_changed |= filters::show_quick_filters(
+                    ui,
+                    &mut preferences.quick_filter,
+                    &mut preferences.visibility,
+                    &mut preferences.custom_file_categories,
+                );
+            }
+            ui.add_space(8.0);
             ui.label(RichText::new("Topology view mode").strong());
             let progressive_changed = ui
                 .checkbox(
@@ -133,6 +143,12 @@ impl ObservatoryApp {
             preferences_changed |=
                 custom_categories::show(ui, &mut preferences.custom_file_categories);
         }
+        ui.add_space(8.0);
+        hidden_items::toggle_button(
+            ui,
+            &mut self.observe.hidden_items_open,
+            self.observe.settings.observe.hidden_nodes.len(),
+        );
         if preferences_changed {
             self.persist_observe_settings(false);
         }

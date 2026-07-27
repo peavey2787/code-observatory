@@ -293,6 +293,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("temporary project");
         fs::write(directory.path().join(".gitignore"), "ignored\n").expect("gitignore");
         let mut current = directory.path().join("ignored");
+        // This finite fixture only needs to exceed the historical 4/5-layer failure.
+        // Production traversal has no corresponding maximum-depth constant.
         for depth in 1..=12 {
             current.push(format!("level-{depth}"));
             fs::create_dir_all(&current).expect("deep directory");

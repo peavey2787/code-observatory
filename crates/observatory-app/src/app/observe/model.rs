@@ -30,6 +30,16 @@ pub(crate) struct VisualNode {
     pub symbol_id: Option<SymbolId>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct VisualDepthContext {
+    pub y: i32,
+    pub depth: usize,
+    pub folder_path: Option<PathBuf>,
+    pub default_name: String,
+    pub default_description: String,
+    pub terminal: bool,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct VisualEdge {
     pub id: Option<String>,
@@ -43,6 +53,7 @@ pub(crate) struct VisualEdge {
 pub(crate) struct VisualGraph {
     pub nodes: Vec<VisualNode>,
     pub edges: Vec<VisualEdge>,
+    pub depth_contexts: Vec<VisualDepthContext>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +64,11 @@ pub(crate) enum ObserveSelection {
     Symbol(SymbolId),
     Reference(String),
     UnresolvedReference(String),
-    Depth(usize),
+    Depth {
+        depth: usize,
+        folder_path: Option<PathBuf>,
+        default_name: String,
+    },
 }
 
 pub(crate) struct ObserveState {
@@ -71,6 +86,7 @@ pub(crate) struct ObserveState {
     pub correction_confidence: Confidence,
     pub message: Option<String>,
     pub palette_editor_open: bool,
+    pub hidden_items_open: bool,
     pub palette_draft: ObserveColors,
     pub pending_open_file: Option<PathBuf>,
     pub settings_dirty: bool,
@@ -107,6 +123,7 @@ impl ObserveState {
             correction_confidence: Confidence::High,
             message: None,
             palette_editor_open: false,
+            hidden_items_open: false,
             palette_draft,
             pending_open_file: None,
             settings_dirty: false,

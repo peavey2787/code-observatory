@@ -15,12 +15,9 @@ grep -Fq 'Some(Component::Normal(_))' "$FILE_MANAGER"
 grep -Fq 'pub(crate) fn poll_observe_clipboard' "$ACTIONS"
 grep -Fq 'self.poll_observe_clipboard(context);' "$APP"
 
-# `VisualNode` is used only by the nested test module in filters.rs. Import it
-# inside that module so warning-denied production builds remain clean.
-if sed -n '1,/^#\[cfg(test)\]/p' "$FILTERS" | grep -Fq 'VisualNode'; then
-  printf 'filters.rs imports or uses VisualNode before its test module.\n' >&2
-  exit 1
-fi
+# Production filtering now evaluates exact node kinds for quick views and
+# user-hidden nodes. Keep all required node types imported in one production use.
+grep -Fq 'model::{VisualGraph, VisualNode, VisualNodeKind}' "$FILTERS"
 
 # Rust does not allow implicit named capture inside a format string produced by
 # concat!. Keep generated/combined format strings positional and explicit.

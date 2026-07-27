@@ -4,9 +4,15 @@ mod canvas;
 mod clipboard;
 mod custom_categories;
 mod dependencies;
+#[path = "support/depth_actions.rs"]
+mod depth_actions;
 mod file_manager;
 mod filters;
 mod graph_toolbar;
+#[path = "support/hidden_items.rs"]
+mod hidden_items;
+#[path = "support/hidden_nodes.rs"]
+mod hidden_nodes;
 mod layout;
 mod management;
 mod model;
@@ -19,7 +25,9 @@ mod symbols;
 mod topology;
 
 use eframe::egui::{self, RichText};
-use observatory_project_state::{ObserveViewKind, save_project_settings};
+use observatory_project_state::{
+    ObserveQuickFilter, ObserveViewKind, save_project_settings,
+};
 
 pub(crate) use model::{ObserveSelection, ObserveState};
 use model::VisualGraph;
@@ -60,6 +68,13 @@ impl ObservatoryApp {
             self.observe_graph_section(ui, &snapshot, &graph);
         });
         self.finish_observe_interactions(&snapshot);
+        if hidden_items::show_window(
+            ui.ctx(),
+            &mut self.observe.hidden_items_open,
+            &mut self.observe.settings.observe.hidden_nodes,
+        ) {
+            self.persist_observe_settings(false);
+        }
         self.observe_palette_editor(ui.ctx());
     }
 
@@ -245,7 +260,10 @@ impl ObservatoryApp {
                     self.selected_symbol = edge.source_symbol.clone();
                 }
             }
-            Some(ObserveSelection::Directory(_) | ObserveSelection::Depth(_)) => {
+            Some(
+                ObserveSelection::Directory(_)
+                | ObserveSelection::Depth { .. },
+            ) => {
                 self.selected_file = None;
                 self.selected_symbol = None;
             }
@@ -332,10 +350,17 @@ impl ObservatoryApp {
                 &self.observe.search,
             ),
         };
+        let quick_filter = if self.observe.settings.observe.view == ObserveViewKind::Topology {
+            self.observe.settings.observe.quick_filter
+        } else {
+            ObserveQuickFilter::All
+        };
         filters::apply(
             graph,
             &self.observe.settings.observe.visibility,
             &self.observe.settings.observe.custom_file_categories,
+            quick_filter,
+            &self.observe.settings.observe.hidden_nodes,
             self.observe.force_visible_path.as_deref(),
         )
     }

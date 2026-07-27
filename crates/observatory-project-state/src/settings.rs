@@ -1,4 +1,8 @@
-use std::{fs, io::Write, path::Path};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use observatory_domain::{Confidence, SymbolId};
@@ -22,6 +26,28 @@ impl ObserveViewKind {
             Self::Topology => "Files and folders",
             Self::Symbols => "Symbols",
             Self::Dependencies => "Dependencies",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ObserveQuickFilter {
+    #[default]
+    All,
+    FoldersOnly,
+    ReadmesOnly,
+    RustCargoOnly,
+}
+
+impl ObserveQuickFilter {
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::All => "All nodes",
+            Self::FoldersOnly => "Only folders",
+            Self::ReadmesOnly => "Only README files",
+            Self::RustCargoOnly => "Only Rust and Cargo",
         }
     }
 }
@@ -113,6 +139,26 @@ impl Default for ObserveVisibility {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct HiddenObserveNode {
+    pub id: String,
+    pub label: String,
+    pub path: Option<PathBuf>,
+    pub hide_descendants: bool,
+}
+
+impl Default for HiddenObserveNode {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            label: String::new(),
+            path: None,
+            hide_descendants: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CustomFileCategory {
     pub name: String,
     pub extensions: String,
@@ -137,6 +183,7 @@ impl Default for CustomFileCategory {
 #[serde(default)]
 pub struct DepthAppearance {
     pub depth: usize,
+    pub folder_path: Option<PathBuf>,
     pub name: String,
     pub description: String,
     pub color: RgbColor,
@@ -146,6 +193,7 @@ impl Default for DepthAppearance {
     fn default() -> Self {
         Self {
             depth: 1,
+            folder_path: None,
             name: String::new(),
             description: String::new(),
             color: RgbColor::new(91, 168, 255),
@@ -157,6 +205,7 @@ impl Default for DepthAppearance {
 #[serde(default)]
 pub struct ObservePreferences {
     pub view: ObserveViewKind,
+    pub quick_filter: ObserveQuickFilter,
     pub layers_shown: usize,
     pub show_low_confidence: bool,
     pub show_connections: bool,
@@ -165,6 +214,7 @@ pub struct ObservePreferences {
     pub visibility: ObserveVisibility,
     pub colors: ObserveColors,
     pub custom_file_categories: Vec<CustomFileCategory>,
+    pub hidden_nodes: Vec<HiddenObserveNode>,
     pub depth_appearances: Vec<DepthAppearance>,
 }
 
@@ -172,6 +222,7 @@ impl Default for ObservePreferences {
     fn default() -> Self {
         Self {
             view: ObserveViewKind::Topology,
+            quick_filter: ObserveQuickFilter::All,
             layers_shown: 1,
             show_low_confidence: true,
             show_connections: true,
@@ -180,6 +231,7 @@ impl Default for ObservePreferences {
             visibility: ObserveVisibility::default(),
             colors: ObserveColors::default(),
             custom_file_categories: Vec::new(),
+            hidden_nodes: Vec::new(),
             depth_appearances: Vec::new(),
         }
     }
@@ -242,6 +294,7 @@ mod tests {
             ),
         )
         .expect("deserialize settings");
+        assert_eq!(settings.observe.quick_filter, ObserveQuickFilter::All);
         assert_eq!(settings.observe.layers_shown, 1);
         assert_eq!(settings.observe.colors, ObserveColors::default());
         assert!(settings.observe.show_connections);
@@ -249,6 +302,7 @@ mod tests {
         assert!(settings.observe.show_actions_panel);
         assert_eq!(settings.observe.visibility, ObserveVisibility::default());
         assert!(settings.observe.custom_file_categories.is_empty());
+        assert!(settings.observe.hidden_nodes.is_empty());
         assert!(settings.observe.depth_appearances.is_empty());
     }
 }

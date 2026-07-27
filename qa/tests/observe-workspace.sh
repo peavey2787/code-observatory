@@ -22,7 +22,7 @@ grep -Fq 'discover_project_entries' crates/observatory-analysis/src/crawler.rs
 grep -Fq '.git_ignore(false)' crates/observatory-analysis/src/crawler.rs
 grep -Fq '.ignore(false)' crates/observatory-analysis/src/crawler.rs
 grep -Fq 'for entry in &snapshot.project_entries' crates/observatory-app/src/app/observe/topology.rs
-grep -Fq 'physical_tree_reaches_beyond_source_indexing_and_four_layers' crates/observatory-app/src/app/observe/topology.rs
+grep -RFq 'physical_tree_reaches_beyond_source_indexing_and_four_layers' crates/observatory-app/src/app/observe
 ! grep -Fq 'for file in &snapshot.files' crates/observatory-app/src/app/observe/topology.rs
 
 grep -Fq 'ObserveViewKind::Topology' crates/observatory-app/src/app/observe/mod.rs

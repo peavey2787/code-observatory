@@ -69,6 +69,19 @@ impl ObservatoryApp {
             }
 
             if ui
+                .add_sized(
+                    [132.0, 34.0],
+                    egui::Button::new(format!(
+                        "Hidden items ({})",
+                        self.observe.settings.observe.hidden_nodes.len()
+                    )),
+                )
+                .clicked()
+            {
+                self.observe.hidden_items_open = !self.observe.hidden_items_open;
+            }
+
+            if ui
                 .add_sized([126.0, 34.0], egui::Button::new("Customize colors"))
                 .clicked()
             {

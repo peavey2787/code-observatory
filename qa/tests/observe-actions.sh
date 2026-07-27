@@ -9,6 +9,9 @@ SETTINGS_PANEL='crates/observatory-app/src/app/observe/settings_panel.rs'
 GRAPH_TOOLBAR='crates/observatory-app/src/app/observe/graph_toolbar.rs'
 APP='crates/observatory-app/src/app.rs'
 ACTIONS='crates/observatory-app/src/app/observe/actions.rs'
+DEPTH_ACTIONS='crates/observatory-app/src/app/observe/support/depth_actions.rs'
+HIDDEN_ITEMS='crates/observatory-app/src/app/observe/support/hidden_items.rs'
+HIDDEN_NODES='crates/observatory-app/src/app/observe/support/hidden_nodes.rs'
 MANAGEMENT='crates/observatory-app/src/app/observe/management.rs'
 FILE_MANAGER='crates/observatory-app/src/app/observe/file_manager.rs'
 CLIPBOARD='crates/observatory-app/src/app/observe/clipboard.rs'
@@ -77,6 +80,16 @@ grep -Fq 'ObserveVisibility' "$SETTINGS"
 grep -Fq 'CustomFileCategory' "$SETTINGS"
 grep -Fq 'DepthAppearance' "$SETTINGS"
 grep -Fq 'Visible categories' "$FILTERS"
+grep -Fq 'Only folders' "$FILTERS"
+grep -Fq 'Only README files' "$FILTERS"
+grep -Fq 'Only Rust and Cargo' "$FILTERS"
+grep -Fq 'View hidden items' "$HIDDEN_ITEMS"
+grep -Fq 'Show all nodes' "$HIDDEN_ITEMS"
+grep -Fq 'Hidden items (' "$GRAPH_TOOLBAR"
+grep -Fq 'hidden_nodes::hide' "$CANVAS"
+grep -Fq 'hide_descendants' "$HIDDEN_NODES"
+grep -Fq 'LEAF DEPTH' "$CANVAS"
+grep -Fq 'folder_path' "$SETTINGS"
 grep -Fq 'Custom file groups' "$CUSTOM"
 grep -Fq 'Add custom file group' "$CUSTOM"
 grep -Fq 'Exact file names' "$CUSTOM"
@@ -86,8 +99,9 @@ grep -Fq 'filters::apply' "$OBSERVE"
 grep -Fq 'force_visible_path' "$REVIEW"
 grep -Fq 'progressive_visible_depth' "$REVIEW"
 grep -Fq 'ObserveSelection::Depth' "$CANVAS"
-grep -Fq 'Background color' "$ACTIONS"
-grep -Fq 'Reset depth appearance' "$ACTIONS"
+grep -Fq 'Background color' "$DEPTH_ACTIONS"
+grep -Fq 'Reset depth appearance' "$DEPTH_ACTIONS"
+grep -Fq 'Folder-scoped depth background' "$DEPTH_ACTIONS"
 grep -Fq 'node_response.double_clicked()' "$CANVAS"
 grep -Fq 'state.pending_open_file' "$CANVAS"
 

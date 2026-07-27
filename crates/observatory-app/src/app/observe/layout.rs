@@ -1,10 +1,13 @@
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+};
 
 use eframe::egui::{Pos2, Rect, Vec2};
 use observatory_project_state::{CustomFileCategory, DepthAppearance, RgbColor};
 
 use super::{
-    model::{VisualGraph, VisualNode},
+    model::{VisualDepthContext, VisualGraph, VisualNode},
     palette,
 };
 
@@ -36,6 +39,9 @@ pub(crate) struct NodeGeometry {
 #[derive(Debug, Clone)]
 pub(crate) struct DepthBand {
     pub depth: usize,
+    pub folder_path: Option<PathBuf>,
+    pub default_name: String,
+    pub terminal: bool,
     pub rect: Rect,
     pub label_lines: Vec<String>,
     pub description_lines: Vec<String>,
@@ -84,26 +90,37 @@ pub(crate) fn build(
     let mut geometries = HashMap::new();
     let mut bands = Vec::new();
     let mut band_top = OUTER_PADDING;
-    for (display_level, nodes) in levels.values().enumerate() {
-        let depth = display_level + 1;
-        let appearance = depth_appearances
+    for (display_level, (level_y, nodes)) in levels.iter().enumerate() {
+        let context = graph
+            .depth_contexts
             .iter()
-            .find(|appearance| appearance.depth == depth);
+            .find(|context| context.y == *level_y);
+        let depth = context.map_or(display_level + 1, |context| context.depth);
+        let appearance = depth_appearance(depth_appearances, context, depth);
         let band_left = OUTER_PADDING;
         let band_right = logical_width - OUTER_PADDING;
         let header_text_width = (band_right - band_left - 24.0).max(80.0);
         let header_characters = (header_text_width / 7.0).floor().max(12.0) as usize;
+        let default_name = context
+            .map(|context| context.default_name.as_str())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or("Depth");
         let name = appearance
             .map(|appearance| appearance.name.trim())
-            .filter(|name| !name.is_empty());
-        let label = name.map_or_else(
-            || format!("Depth {depth}"),
-            |name| format!("Depth {depth} · {name}"),
-        );
+            .filter(|name| !name.is_empty())
+            .unwrap_or(default_name);
+        let label = format!("Depth {depth} · {name}");
         let label_lines = wrap_text(&label, header_characters, 3);
-        let description_lines = appearance.map_or_else(Vec::new, |appearance| {
-            wrap_text(&appearance.description, header_characters, 6)
-        });
+        let description = appearance
+            .map(|appearance| appearance.description.trim())
+            .filter(|description| !description.is_empty())
+            .or_else(|| {
+                context
+                    .map(|context| context.default_description.trim())
+                    .filter(|description| !description.is_empty())
+            })
+            .unwrap_or_default();
+        let description_lines = wrap_text(description, header_characters, 6);
         let header_height = BAND_HEADER_PADDING
             + label_lines.len() as f32 * BAND_LABEL_LINE
             + description_lines.len() as f32 * BAND_DESCRIPTION_LINE;
@@ -142,6 +159,9 @@ pub(crate) fn build(
         let band_bottom = row_top - VERTICAL_GAP + BAND_PADDING;
         bands.push(DepthBand {
             depth,
+            folder_path: context.and_then(|context| context.folder_path.clone()),
+            default_name: default_name.to_owned(),
+            terminal: context.is_some_and(|context| context.terminal),
             rect: Rect::from_min_max(
                 Pos2::new(band_left, band_top),
                 Pos2::new(band_right, band_bottom),
@@ -161,6 +181,25 @@ pub(crate) fn build(
         bands,
         bounds: Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(logical_width, bottom)),
     }
+}
+
+fn depth_appearance<'a>(
+    appearances: &'a [DepthAppearance],
+    context: Option<&VisualDepthContext>,
+    depth: usize,
+) -> Option<&'a DepthAppearance> {
+    context
+        .and_then(|context| {
+            appearances.iter().find(|appearance| {
+                appearance.folder_path.is_some()
+                    && appearance.folder_path == context.folder_path
+            })
+        })
+        .or_else(|| {
+            appearances.iter().find(|appearance| {
+                appearance.folder_path.is_none() && appearance.depth == depth
+            })
+        })
 }
 
 fn fitting_columns(content_width: f32, node_width: f32) -> usize {
@@ -281,6 +320,7 @@ mod tests {
                 node("folder", "src", VisualNodeKind::Directory, "src"),
             ],
             edges: Vec::new(),
+            depth_contexts: Vec::new(),
         };
         let layout = build(900.0, &graph, &[], &[]);
         let folder = layout.nodes["folder"].rect.left();

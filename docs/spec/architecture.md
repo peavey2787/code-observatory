@@ -65,7 +65,7 @@ Periodic reconciliation protects against missed watcher events. High-churn gener
 
 Observe rendering is split by responsibility. The workspace composes four explicit responsive sections—filters/settings, actions, breadcrumbs, and graph—and keeps graph geometry separate from painting:
 
-- topology projection builds exact folder/file containment in vertical depth layers;
+- topology projection builds exact folder/file containment in vertical depth layers, carries folder-scoped band metadata, and marks terminal bands from the physical inventory;
 - symbol projection builds Tree-sitter containment plus bounded incoming, outgoing, and unresolved reference neighborhoods for the selected file;
 - dependency projection performs bounded breadth-first neighborhood expansion;
 - breadcrumbs handle ancestor navigation without losing current context;

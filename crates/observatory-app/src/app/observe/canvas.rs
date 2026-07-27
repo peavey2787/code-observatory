@@ -6,6 +6,7 @@ use eframe::egui::{
 use observatory_project_state::ObserveColors;
 
 use super::{
+    hidden_nodes,
     layout::{self, CanvasLayout, NodeGeometry},
     model::{ObserveSelection, ObserveState, VisualGraph, VisualNode, VisualNodeKind},
     palette,
@@ -86,7 +87,7 @@ fn paint_depth_bands(
         );
         let selected = matches!(
             state.selection.as_ref(),
-            Some(ObserveSelection::Depth(depth)) if *depth == band.depth
+            Some(ObserveSelection::Depth { depth, .. }) if *depth == band.depth
         );
         painter.rect_filled(rect, 9.0, base.gamma_multiply(if selected { 0.16 } else { 0.07 }));
         painter.rect_stroke(
@@ -102,6 +103,20 @@ fn paint_depth_bands(
             ),
             StrokeKind::Inside,
         );
+        if band.terminal {
+            painter.rect_stroke(
+                rect.expand(4.0 * state.zoom),
+                11.0,
+                Stroke::new(2.2_f32, base.gamma_multiply(0.48)),
+                StrokeKind::Inside,
+            );
+            painter.rect_stroke(
+                rect.expand(8.0 * state.zoom),
+                13.0,
+                Stroke::new(1.0_f32, base.gamma_multiply(0.24)),
+                StrokeKind::Inside,
+            );
+        }
         let header_painter = painter.with_clip_rect(rect.shrink(5.0 * state.zoom));
         let mut top = rect.top() + 8.0 * state.zoom;
         for line in &band.label_lines {
@@ -124,6 +139,15 @@ fn paint_depth_bands(
             );
             top += 14.0 * state.zoom;
         }
+        if band.terminal {
+            header_painter.text(
+                rect.right_top() + Vec2::new(-12.0 * state.zoom, 9.0 * state.zoom),
+                Align2::RIGHT_TOP,
+                "LEAF DEPTH",
+                FontId::proportional(9.5 * state.zoom.clamp(0.8, 1.2)),
+                base,
+            );
+        }
     }
 }
 
@@ -143,7 +167,11 @@ fn select_depth_band(
     };
     for band in &canvas_layout.bands {
         if transform_rect(canvas_rect, state, band.rect).contains(pointer) {
-            state.selection = Some(ObserveSelection::Depth(band.depth));
+            state.selection = Some(ObserveSelection::Depth {
+                depth: band.depth,
+                folder_path: band.folder_path.clone(),
+                default_name: band.default_name.clone(),
+            });
             break;
         }
     }
@@ -277,6 +305,40 @@ fn paint_node(
         confidence_color(node.confidence),
     );
 
+    let hide_size = (19.0 * state.zoom).clamp(15.0, 24.0);
+    let hide_rect = Rect::from_min_size(
+        Pos2::new(
+            node_rect.right() - hide_size - 5.0 * state.zoom,
+            node_rect.top() + 5.0 * state.zoom,
+        ),
+        Vec2::splat(hide_size),
+    );
+    painter.rect_filled(hide_rect, 4.0, Color32::from_black_alpha(120));
+    painter.rect_stroke(
+        hide_rect,
+        4.0,
+        Stroke::new(1.0_f32, category_color.gamma_multiply(0.85)),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        hide_rect.center(),
+        Align2::CENTER_CENTER,
+        "×",
+        FontId::proportional(13.0 * state.zoom.clamp(0.85, 1.25)),
+        Color32::WHITE,
+    );
+    let hide_response = ui
+        .interact(
+            hide_rect,
+            ui.make_persistent_id(("observe-hide-node", &node.id)),
+            Sense::click(),
+        )
+        .on_hover_text("Hide this node");
+    if hide_response.clicked() {
+        hidden_nodes::hide(state, node);
+        return;
+    }
+
     let node_response = ui.interact(
         node_rect,
         ui.make_persistent_id(("observe-node", &node.id)),
@@ -372,7 +434,11 @@ fn selection_matches(selection: Option<&ObserveSelection>, node: &VisualNode) ->
         Some(ObserveSelection::PathFile(path)) => node.path.as_ref() == Some(path),
         Some(ObserveSelection::Symbol(id)) => node.symbol_id.as_ref() == Some(id),
         Some(ObserveSelection::UnresolvedReference(id)) => node.id == format!("unresolved:{id}"),
-        Some(ObserveSelection::Reference(_) | ObserveSelection::Depth(_)) | None => false,
+        Some(
+            ObserveSelection::Reference(_)
+            | ObserveSelection::Depth { .. },
+        )
+        | None => false,
     }
 }
 
@@ -413,41 +479,5 @@ fn fit_layout_to_width(width: f32, canvas_layout: &CanvasLayout, state: &mut Obs
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use observatory_domain::Confidence;
-
-    use super::{desired_canvas_height, layout, next_progressive_visible_depth};
-    use crate::app::observe::model::{VisualGraph, VisualNode, VisualNodeKind};
-
-    #[test]
-    fn progressive_depth_is_not_hard_capped() {
-        assert_eq!(next_progressive_visible_depth(1_000), 1_002);
-        assert_eq!(next_progressive_visible_depth(usize::MAX), usize::MAX);
-    }
-
-    #[test]
-    fn canvas_height_grows_for_deep_graphs_instead_of_clipping_after_four_layers() {
-        let graph = VisualGraph {
-            nodes: (0..12)
-                .map(|depth| VisualNode {
-                    id: format!("depth-{depth}"),
-                    label: format!("level-{depth}"),
-                    detail: "folder".to_owned(),
-                    x: 0.0,
-                    y: depth as f32 * 104.0,
-                    kind: VisualNodeKind::Directory,
-                    confidence: Confidence::Exact,
-                    path: Some(PathBuf::from(format!("level-{depth}"))),
-                    file_id: None,
-                    symbol_id: None,
-                })
-                .collect(),
-            edges: Vec::new(),
-        };
-        let canvas_layout = layout::build(900.0, &graph, &[], &[]);
-        assert_eq!(canvas_layout.bands.len(), 12);
-        assert!(desired_canvas_height(&canvas_layout, 1.0) > 1_000.0);
-    }
-}
+#[path = "support/canvas_tests.rs"]
+mod tests;

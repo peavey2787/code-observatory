@@ -164,6 +164,24 @@ pub(crate) fn node_category(
     }
 }
 
+pub(crate) fn is_readme_node(node: &VisualNode) -> bool {
+    node.kind == VisualNodeKind::File
+        && node.path.as_deref().is_some_and(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| is_readme(&name.to_ascii_lowercase()))
+        })
+}
+
+pub(crate) fn is_rust_node(node: &VisualNode) -> bool {
+    node.kind == VisualNodeKind::File
+        && node.path.as_deref().is_some_and(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| is_rust_file(&name.to_ascii_lowercase()))
+        })
+}
+
 pub(crate) fn sort_rank(
     node: &VisualNode,
     custom_categories: &[CustomFileCategory],
