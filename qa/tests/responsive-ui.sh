@@ -13,6 +13,7 @@ EDITOR='crates/observatory-app/src/app/editor.rs'
 WIDGETS='crates/observatory-app/src/widgets.rs'
 OBSERVE='crates/observatory-app/src/app/observe/mod.rs'
 SETTINGS_PANEL='crates/observatory-app/src/app/observe/settings_panel.rs'
+GRAPH_TOOLBAR='crates/observatory-app/src/app/observe/graph_toolbar.rs'
 LAYOUT='crates/observatory-app/src/app/observe/layout.rs'
 CANVAS='crates/observatory-app/src/app/observe/canvas.rs'
 SETTINGS='crates/observatory-project-state/src/settings.rs'
@@ -36,7 +37,7 @@ grep -Fq 'automatic_review' "$GUARDRAILS"
 grep -Fq 'automatic_review_enabled' "$ENGINE"
 grep -Fq 'self.scanning = true' crates/observatory-app/src/app/project.rs
 grep -Fq 'observe-page-scroll' "$OBSERVE"
-grep -Fq 'Customize built-in colors' "$SETTINGS_PANEL"
+grep -Fq 'Customize colors' "$GRAPH_TOOLBAR"
 grep -Fq 'Breadcrumbs' "$OBSERVE"
 grep -Fq 'Graph view' "$OBSERVE"
 grep -Fq 'ObserveColors' "$SETTINGS"
@@ -54,10 +55,16 @@ grep -Fq 'fitting_columns' "$LAYOUT"
 grep -Fq 'nodes.chunks(columns)' "$LAYOUT"
 grep -Fq 'wrap_text' "$LAYOUT"
 grep -Fq 'paint_depth_bands' "$CANVAS"
-grep -Fq 'ui.horizontal_wrapped(|ui|' "$OBSERVE"
-grep -Fq 'egui::Margin::symmetric(4, 4)' "$OBSERVE"
-grep -Fq 'add_sized([92.0, 34.0], egui::Button::new("Zoom out"))' "$OBSERVE"
-grep -Fq 'add_sized([92.0, 34.0], egui::Button::new("Zoom in"))' "$OBSERVE"
+grep -Fq 'desired_canvas_height' "$CANVAS"
+grep -Fq 'fit_layout_to_width' "$CANVAS"
+! grep -Fq '560.0_f32' "$OBSERVE"
+! grep -Fq 'Fit graph' "$OBSERVE"
+grep -Fq 'Fit view' "$GRAPH_TOOLBAR"
+grep -Fq 'Project root' "$GRAPH_TOOLBAR"
+grep -Fq 'Expand all levels' "$GRAPH_TOOLBAR"
+grep -Fq 'ui.horizontal_wrapped(|ui|' "$GRAPH_TOOLBAR"
+grep -Fq 'add_sized([88.0, 34.0], egui::Button::new("Zoom out"))' "$GRAPH_TOOLBAR"
+grep -Fq 'add_sized([88.0, 34.0], egui::Button::new("Zoom in"))' "$GRAPH_TOOLBAR"
 ! grep -Fq 'raw_scroll_delta' "$CANVAS"
 ! grep -Fq 'wheel to zoom' "$CANVAS"
 

@@ -6,6 +6,7 @@ mod custom_categories;
 mod dependencies;
 mod file_manager;
 mod filters;
+mod graph_toolbar;
 mod layout;
 mod management;
 mod model;
@@ -55,7 +56,7 @@ impl ObservatoryApp {
             }
             ui.add_space(10.0);
             let graph = self.build_observe_graph(&snapshot);
-            self.observe_graph_section(ui, &graph);
+            self.observe_graph_section(ui, &snapshot, &graph);
         });
         self.finish_observe_interactions(&snapshot);
         self.observe_palette_editor(ui.ctx());
@@ -160,7 +161,12 @@ impl ObservatoryApp {
             });
     }
 
-    fn observe_graph_section(&mut self, ui: &mut egui::Ui, graph: &VisualGraph) {
+    fn observe_graph_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        snapshot: &observatory_domain::ProjectSnapshot,
+        graph: &VisualGraph,
+    ) {
         let colors = self.observe.settings.observe.colors.clone();
         egui::Frame::group(ui.style())
             .inner_margin(egui::Margin::same(12))
@@ -175,47 +181,9 @@ impl ObservatoryApp {
                     .wrap(),
                 );
                 ui.add_space(8.0);
-                egui::Frame::new()
-                    .inner_margin(egui::Margin::symmetric(4, 4))
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            if ui
-                                .add_sized([92.0, 34.0], egui::Button::new("Zoom out"))
-                                .clicked()
-                            {
-                                self.observe.zoom = (self.observe.zoom / 1.15).clamp(0.45, 2.2);
-                                self.observe.fit_requested = false;
-                            }
-                            ui.add_sized(
-                                [58.0, 34.0],
-                                egui::Label::new(format!("{:.0}%", self.observe.zoom * 100.0)),
-                            );
-                            if ui
-                                .add_sized([92.0, 34.0], egui::Button::new("Zoom in"))
-                                .clicked()
-                            {
-                                self.observe.zoom = (self.observe.zoom * 1.15).clamp(0.45, 2.2);
-                                self.observe.fit_requested = false;
-                            }
-                            if ui
-                                .add_sized([92.0, 34.0], egui::Button::new("Fit graph"))
-                                .clicked()
-                            {
-                                self.observe.reset_camera();
-                            }
-                        });
-                    });
+                self.observe_graph_toolbar(ui, snapshot);
                 ui.separator();
-                let canvas_height = if ui.available_width() < 600.0 {
-                    420.0_f32
-                } else {
-                    560.0_f32
-                };
-                ui.allocate_ui_with_layout(
-                    egui::Vec2::new(ui.available_width().max(1.0), canvas_height),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| canvas::show(ui, graph, &mut self.observe, &colors),
-                );
+                canvas::show(ui, graph, &mut self.observe, &colors);
                 ui.add_space(12.0);
             });
     }

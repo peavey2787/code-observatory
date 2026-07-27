@@ -18,22 +18,22 @@ pub(crate) fn show(
     state: &mut ObserveState,
     colors: &ObserveColors,
 ) {
-    let available = ui.available_size();
-    let size = Vec2::new(available.x.max(1.0), available.y.max(1.0));
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 8.0, Color32::from_rgb(16, 19, 24));
-
+    let width = ui.available_width().max(1.0);
     let canvas_layout = layout::build(
-        rect.width(),
+        width,
         graph,
         &state.settings.observe.custom_file_categories,
         &state.settings.observe.depth_appearances,
     );
     if state.fit_requested {
-        fit_layout(rect, &canvas_layout, state);
+        fit_layout_to_width(width, &canvas_layout, state);
         state.fit_requested = false;
     }
+    let height = desired_canvas_height(&canvas_layout, state.zoom);
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(width, height), Sense::click_and_drag());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 8.0, Color32::from_rgb(16, 19, 24));
 
     if response.dragged() {
         state.pan += ui.input(|input| input.pointer.delta());
@@ -394,13 +394,14 @@ fn distance_to_segment(point: Pos2, start: Pos2, end: Pos2) -> f32 {
     point.distance(start + segment * projection)
 }
 
-fn fit_layout(rect: Rect, canvas_layout: &CanvasLayout, state: &mut ObserveState) {
+fn desired_canvas_height(canvas_layout: &CanvasLayout, zoom: f32) -> f32 {
+    (canvas_layout.bounds.height() * zoom + 40.0).max(420.0)
+}
+
+fn fit_layout_to_width(width: f32, canvas_layout: &CanvasLayout, state: &mut ObserveState) {
     let margin = 20.0_f32;
     let graph_width = canvas_layout.bounds.width().max(1.0);
-    let graph_height = canvas_layout.bounds.height().max(1.0);
-    let zoom_x = (rect.width() - margin * 2.0) / graph_width;
-    let zoom_y = (rect.height() - margin * 2.0) / graph_height;
-    state.zoom = zoom_x.min(zoom_y).clamp(0.45, 1.35);
+    state.zoom = ((width - margin * 2.0) / graph_width).clamp(0.45, 1.35);
     state.pan = Vec2::new(
         margin - canvas_layout.bounds.min.x * state.zoom,
         margin - canvas_layout.bounds.min.y * state.zoom,
@@ -409,11 +410,40 @@ fn fit_layout(rect: Rect, canvas_layout: &CanvasLayout, state: &mut ObserveState
 
 #[cfg(test)]
 mod tests {
-    use super::next_progressive_visible_depth;
+    use std::path::PathBuf;
+
+    use observatory_domain::Confidence;
+
+    use super::{desired_canvas_height, layout, next_progressive_visible_depth};
+    use crate::app::observe::model::{VisualGraph, VisualNode, VisualNodeKind};
 
     #[test]
     fn progressive_depth_is_not_hard_capped() {
         assert_eq!(next_progressive_visible_depth(1_000), 1_002);
         assert_eq!(next_progressive_visible_depth(usize::MAX), usize::MAX);
+    }
+
+    #[test]
+    fn canvas_height_grows_for_deep_graphs_instead_of_clipping_after_four_layers() {
+        let graph = VisualGraph {
+            nodes: (0..12)
+                .map(|depth| VisualNode {
+                    id: format!("depth-{depth}"),
+                    label: format!("level-{depth}"),
+                    detail: "folder".to_owned(),
+                    x: 0.0,
+                    y: depth as f32 * 104.0,
+                    kind: VisualNodeKind::Directory,
+                    confidence: Confidence::Exact,
+                    path: Some(PathBuf::from(format!("level-{depth}"))),
+                    file_id: None,
+                    symbol_id: None,
+                })
+                .collect(),
+            edges: Vec::new(),
+        };
+        let canvas_layout = layout::build(900.0, &graph, &[], &[]);
+        assert_eq!(canvas_layout.bands.len(), 12);
+        assert!(desired_canvas_height(&canvas_layout, 1.0) > 1_000.0);
     }
 }

@@ -133,37 +133,6 @@ impl ObservatoryApp {
             preferences_changed |=
                 custom_categories::show(ui, &mut preferences.custom_file_categories);
         }
-        ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Fit view").clicked() {
-                self.observe.reset_camera();
-            }
-            if self.observe.settings.observe.view == ObserveViewKind::Topology
-                && ui.button("Show all layers").clicked()
-            {
-                self.observe.focus_path = std::path::PathBuf::new();
-                self.observe.selection =
-                    Some(ObserveSelection::Directory(std::path::PathBuf::new()));
-                self.observe.settings.observe.layers_shown =
-                    topology::maximum_depth(snapshot, &self.observe.focus_path);
-                self.observe.settings.observe.progressive_tree = false;
-                self.observe.progressive_path = std::path::PathBuf::new();
-                self.observe.progressive_visible_depth = 1;
-                self.observe.reset_camera();
-                preferences_changed = true;
-            }
-            if ui.button("Project root").clicked() {
-                self.observe.focus_path = std::path::PathBuf::new();
-                self.observe.progressive_path = std::path::PathBuf::new();
-                self.observe.progressive_visible_depth = 1;
-                self.observe.selection =
-                    Some(ObserveSelection::Directory(std::path::PathBuf::new()));
-                self.observe.reset_camera();
-            }
-            if ui.button("Customize built-in colors").clicked() {
-                self.observe.open_palette_editor();
-            }
-        });
         if preferences_changed {
             self.persist_observe_settings(false);
         }

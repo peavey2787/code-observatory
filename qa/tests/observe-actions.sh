@@ -6,6 +6,7 @@ cd "$ROOT_DIR"
 
 OBSERVE='crates/observatory-app/src/app/observe/mod.rs'
 SETTINGS_PANEL='crates/observatory-app/src/app/observe/settings_panel.rs'
+GRAPH_TOOLBAR='crates/observatory-app/src/app/observe/graph_toolbar.rs'
 APP='crates/observatory-app/src/app.rs'
 ACTIONS='crates/observatory-app/src/app/observe/actions.rs'
 MANAGEMENT='crates/observatory-app/src/app/observe/management.rs'
@@ -67,7 +68,7 @@ grep -Fq 'Layers shown' "$SETTINGS_PANEL"
 grep -Fq 'layers_shown: 1' "$SETTINGS"
 grep -Fq 'Show connecting lines' "$SETTINGS_PANEL"
 grep -Fq 'Show actions' "$SETTINGS_PANEL"
-grep -Fq 'Show all layers' "$SETTINGS_PANEL"
+grep -Fq 'Expand all levels' "$GRAPH_TOOLBAR"
 grep -Fq 'synchronize_observe_selection' "$OBSERVE"
 grep -Fq 'show_connections' "$SETTINGS"
 grep -Fq 'progressive_tree' "$SETTINGS"
