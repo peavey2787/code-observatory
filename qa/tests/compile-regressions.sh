@@ -8,8 +8,10 @@ FILE_MANAGER='crates/observatory-app/src/app/observe/file_manager.rs'
 ACTIONS='crates/observatory-app/src/app/observe/actions.rs'
 APP='crates/observatory-app/src/app.rs'
 FILTERS='crates/observatory-app/src/app/observe/filters.rs'
+NATIVE_AUDIT='crates/observatory-analysis/src/audit/native/mod.rs'
+NATIVE_RESULTS='crates/observatory-analysis/src/audit/native/results.rs'
 
-# These checks protect the exact two compiler failures reported by the Linux build.
+# These checks protect compiler failures reported by the Linux build.
 grep -Fq 'path::{Component, Path, PathBuf}' "$FILE_MANAGER"
 grep -Fq 'Some(Component::Normal(_))' "$FILE_MANAGER"
 grep -Fq 'pub(crate) fn poll_observe_clipboard' "$ACTIONS"
@@ -18,6 +20,14 @@ grep -Fq 'self.poll_observe_clipboard(context);' "$APP"
 # Production filtering now evaluates exact node kinds for quick views and
 # user-hidden nodes. Keep all required node types imported in one production use.
 grep -Fq 'model::{VisualGraph, VisualNode, VisualNodeKind}' "$FILTERS"
+
+# Child-module items declared pub(super) cannot be re-exported through their
+# parent at the same visibility, because that widens access by one module. Keep
+# the native implementation private and expose only the parent-facing wrapper.
+! grep -Eq '^pub\(super\) use ' "$NATIVE_AUDIT"
+grep -Fq 'pub(super) fn result(' "$NATIVE_AUDIT"
+grep -Fq 'results::result(definition, facts, data)' "$NATIVE_AUDIT"
+grep -Fq 'source_facts::SourceFacts' "$NATIVE_RESULTS"
 
 # Rust does not allow implicit named capture inside a format string produced by
 # concat!. Keep generated/combined format strings positional and explicit.

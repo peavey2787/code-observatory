@@ -4,25 +4,26 @@ mod results;
 mod source_facts;
 mod validation_facts;
 
-use observatory_domain::{AuditScope, ProjectSnapshot};
+use observatory_domain::{AuditScope, MetricDefinition, MetricResult, ProjectSnapshot};
 use observatory_project_state::AuditPreferences;
 
+use self::{
+    graph_facts::GraphFacts,
+    repository_facts::RepositoryFacts,
+    source_facts::SourceFacts,
+    validation_facts::ValidationFacts,
+};
 use super::scope::ScopeData;
 
-pub(super) use graph_facts::GraphFacts;
-pub(super) use repository_facts::RepositoryFacts;
-pub(super) use source_facts::SourceFacts;
-pub(super) use validation_facts::{ValidationFacts, ValidationKind};
-
 pub(super) struct NativeFacts {
-    pub source: SourceFacts,
-    pub graph: GraphFacts,
-    pub repository: RepositoryFacts,
-    pub validations: ValidationFacts,
+    source: SourceFacts,
+    graph: GraphFacts,
+    repository: RepositoryFacts,
+    validations: ValidationFacts,
 }
 
 impl NativeFacts {
-    pub fn collect(
+    pub(super) fn collect(
         snapshot: &ProjectSnapshot,
         scope: &AuditScope,
         data: &ScopeData<'_>,
@@ -37,4 +38,10 @@ impl NativeFacts {
     }
 }
 
-pub(super) use results::result;
+pub(super) fn result(
+    definition: &MetricDefinition,
+    facts: &NativeFacts,
+    data: &ScopeData<'_>,
+) -> Option<MetricResult> {
+    results::result(definition, facts, data)
+}

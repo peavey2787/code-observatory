@@ -3,7 +3,7 @@ use observatory_domain::{Confidence, EvidenceKind, MetricResult, MetricValue};
 use super::{
     ResultContext, base_result, full_coverage, observed_evidence, percent_result,
 };
-use crate::audit::native::ValidationKind;
+use super::super::validation_facts::ValidationKind;
 
 pub(super) fn result(context: &ResultContext<'_>) -> Option<MetricResult> {
     let definition = context.definition;

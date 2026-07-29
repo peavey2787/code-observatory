@@ -7,7 +7,7 @@ use observatory_domain::{
     SymbolKind,
 };
 
-use super::{NativeFacts, SourceFacts};
+use super::{NativeFacts, source_facts::SourceFacts};
 use crate::audit::scope::ScopeData;
 
 pub(super) fn result(

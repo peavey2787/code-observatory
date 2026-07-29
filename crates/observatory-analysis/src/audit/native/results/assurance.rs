@@ -86,7 +86,7 @@ pub(super) fn result(context: &ResultContext<'_>) -> Option<MetricResult> {
         "assurance.solver_integration" => context
             .facts
             .validations
-            .summary(crate::audit::native::ValidationKind::FormalVerification)
+            .summary(super::super::validation_facts::ValidationKind::FormalVerification)
             .map(|summary| {
                 full_coverage(informational_count(
                     definition,
