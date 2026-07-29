@@ -35,6 +35,7 @@ pub(crate) fn build(
             section_id.clone(),
             depth,
             Some(parent.clone()),
+            Some(path_id(&parent)),
             false,
             !children
                 .iter()
@@ -135,6 +136,7 @@ fn graph_with_root(snapshot: &ProjectSnapshot, focus: &Path) -> VisualGraph {
         root_section,
         1,
         Some(focus.to_path_buf()),
+        None,
         true,
         !expandable,
     ));
@@ -282,6 +284,7 @@ fn depth_context(
     id: String,
     depth: usize,
     folder_path: Option<PathBuf>,
+    anchor_node_id: Option<String>,
     is_first_band: bool,
     terminal: bool,
 ) -> VisualDepthContext {
@@ -316,6 +319,7 @@ fn depth_context(
         y: (depth.saturating_sub(1) as f32 * 104.0).round() as i32,
         depth,
         folder_path,
+        anchor_node_id,
         default_name,
         default_description,
         terminal,

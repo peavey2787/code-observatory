@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
 };
 
@@ -41,6 +41,7 @@ pub(crate) struct VisualDepthContext {
     pub y: i32,
     pub depth: usize,
     pub folder_path: Option<PathBuf>,
+    pub anchor_node_id: Option<String>,
     pub default_name: String,
     pub default_description: String,
     pub terminal: bool,
@@ -60,6 +61,36 @@ pub(crate) struct VisualGraph {
     pub nodes: Vec<VisualNode>,
     pub edges: Vec<VisualEdge>,
     pub depth_contexts: Vec<VisualDepthContext>,
+}
+
+impl VisualGraph {
+    #[must_use]
+    pub fn selected_subgraph(&self, selected_node_ids: &BTreeSet<String>) -> Self {
+        let mut graph = self.clone();
+        graph
+            .nodes
+            .retain(|node| selected_node_ids.contains(&node.id));
+        for node in &mut graph.nodes {
+            node.expandable = false;
+        }
+        let retained_ids = graph
+            .nodes
+            .iter()
+            .map(|node| node.id.clone())
+            .collect::<BTreeSet<_>>();
+        graph.edges.retain(|edge| {
+            retained_ids.contains(&edge.from) && retained_ids.contains(&edge.to)
+        });
+        let retained_sections = graph
+            .nodes
+            .iter()
+            .filter_map(|node| node.section_id.clone())
+            .collect::<BTreeSet<_>>();
+        graph
+            .depth_contexts
+            .retain(|context| retained_sections.contains(&context.id));
+        graph
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,7 +117,10 @@ pub(crate) struct ObserveState {
     pub pan: Vec2,
     pub zoom: f32,
     pub fit_requested: bool,
+    pub branch_offsets: HashMap<String, Vec2>,
+    pub pending_center_branch: Option<PathBuf>,
     pub selection: Option<ObserveSelection>,
+    pub multi_selected_node_ids: BTreeSet<String>,
     pub correction_search: String,
     pub correction_confidence: Confidence,
     pub message: Option<String>,
@@ -122,7 +156,10 @@ impl ObserveState {
             pan: Vec2::new(28.0, 36.0),
             zoom: 1.0,
             fit_requested: true,
+            branch_offsets: HashMap::new(),
+            pending_center_branch: None,
             selection: None,
+            multi_selected_node_ids: BTreeSet::new(),
             correction_search: String::new(),
             correction_confidence: Confidence::High,
             message: None,
@@ -151,12 +188,20 @@ impl ObserveState {
     }
 
     pub fn reset_camera(&mut self) {
+        self.pending_center_branch = None;
         self.fit_requested = true;
+    }
+
+    pub fn realign_tree(&mut self) {
+        self.branch_offsets.clear();
+        self.reset_camera();
     }
 
     pub fn set_topology_focus(&mut self, path: PathBuf) {
         self.focus_path = path;
         self.expanded_directories.clear();
+        self.branch_offsets.clear();
+        self.multi_selected_node_ids.clear();
         self.selection = Some(ObserveSelection::Directory(self.focus_path.clone()));
         self.reset_camera();
     }
@@ -167,28 +212,80 @@ impl ObserveState {
             return;
         }
         self.expanded_directories.insert(path.to_path_buf());
-        self.reset_camera();
+        self.fit_requested = false;
+        self.pending_center_branch = Some(path.to_path_buf());
     }
 
     pub fn collapse_directory(&mut self, path: &Path) {
         self.expanded_directories
             .retain(|expanded| expanded.as_path() != path && !expanded.starts_with(path));
-        self.reset_camera();
+        self.pending_center_branch = None;
+        self.fit_requested = false;
+    }
+
+    pub fn toggle_multi_selection(&mut self, node_id: &str) {
+        if !self.multi_selected_node_ids.remove(node_id) {
+            self.multi_selected_node_ids.insert(node_id.to_owned());
+        }
+    }
+
+    pub fn clear_multi_selection(&mut self) {
+        self.multi_selected_node_ids.clear();
     }
 
     pub fn set_view(&mut self, view: ObserveViewKind) {
         self.settings.observe.view = view;
         self.selection = None;
+        self.multi_selected_node_ids.clear();
+        self.branch_offsets.clear();
         self.reset_camera();
     }
 }
 
+pub(crate) struct ObservePopout {
+    pub node_ids: BTreeSet<String>,
+    pan: Vec2,
+    zoom: f32,
+    fit_requested: bool,
+    branch_offsets: HashMap<String, Vec2>,
+    pending_center_branch: Option<PathBuf>,
+}
+
+impl ObservePopout {
+    #[must_use]
+    pub fn new(node_ids: BTreeSet<String>) -> Self {
+        Self {
+            node_ids,
+            pan: Vec2::new(28.0, 36.0),
+            zoom: 1.0,
+            fit_requested: true,
+            branch_offsets: HashMap::new(),
+            pending_center_branch: None,
+        }
+    }
+
+    pub fn swap_camera(&mut self, state: &mut ObserveState) {
+        std::mem::swap(&mut self.pan, &mut state.pan);
+        std::mem::swap(&mut self.zoom, &mut state.zoom);
+        std::mem::swap(&mut self.fit_requested, &mut state.fit_requested);
+        std::mem::swap(&mut self.branch_offsets, &mut state.branch_offsets);
+        std::mem::swap(
+            &mut self.pending_center_branch,
+            &mut state.pending_center_branch,
+        );
+    }
+}
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::{
+        collections::BTreeSet,
+        path::{Path, PathBuf},
+    };
 
-    use super::ObserveState;
+    use observatory_domain::Confidence;
+
+    use super::{ObserveState, VisualEdge, VisualGraph, VisualNode, VisualNodeKind};
 
     #[test]
     fn toggling_a_directory_twice_expands_then_collapses_its_branch() {
@@ -197,6 +294,15 @@ mod tests {
         assert!(state.expanded_directories.contains(Path::new("src")));
         state.toggle_directory(Path::new("src"));
         assert!(!state.expanded_directories.contains(Path::new("src")));
+    }
+
+    #[test]
+    fn newest_expansion_requests_centering_without_refitting_everything() {
+        let mut state = ObserveState::default();
+        state.fit_requested = false;
+        state.toggle_directory(Path::new("src"));
+        assert_eq!(state.pending_center_branch.as_deref(), Some(Path::new("src")));
+        assert!(!state.fit_requested);
     }
 
     #[test]
@@ -217,5 +323,57 @@ mod tests {
         assert!(!state.expanded_directories.contains(Path::new("src")));
         assert!(!state.expanded_directories.contains(Path::new("src/app")));
         assert!(state.expanded_directories.contains(Path::new("tests")));
+    }
+
+    #[test]
+    fn control_selection_toggles_each_node_independently() {
+        let mut state = ObserveState::default();
+        state.toggle_multi_selection("a");
+        state.toggle_multi_selection("b");
+        state.toggle_multi_selection("a");
+        assert_eq!(
+            state.multi_selected_node_ids,
+            ["b".to_owned()].into_iter().collect()
+        );
+    }
+
+    #[test]
+    fn selected_subgraph_keeps_only_selected_nodes_and_internal_edges() {
+        let graph = VisualGraph {
+            nodes: vec![test_node("a"), test_node("b")],
+            edges: vec![VisualEdge {
+                id: None,
+                from: "a".to_owned(),
+                to: "b".to_owned(),
+                label: "contains".to_owned(),
+                confidence: Confidence::Exact,
+            }],
+            depth_contexts: Vec::new(),
+        };
+        let selected = BTreeSet::from(["a".to_owned()]);
+
+        let filtered = graph.selected_subgraph(&selected);
+
+        assert_eq!(filtered.nodes.len(), 1);
+        assert_eq!(filtered.nodes[0].id, "a");
+        assert!(!filtered.nodes[0].expandable);
+        assert!(filtered.edges.is_empty());
+    }
+
+    fn test_node(id: &str) -> VisualNode {
+        VisualNode {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            detail: String::new(),
+            x: 0.0,
+            y: 0.0,
+            kind: VisualNodeKind::Directory,
+            confidence: Confidence::Exact,
+            path: Some(PathBuf::from(id)),
+            file_id: None,
+            symbol_id: None,
+            section_id: None,
+            expandable: true,
+        }
     }
 }

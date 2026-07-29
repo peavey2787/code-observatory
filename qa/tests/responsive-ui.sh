@@ -16,6 +16,9 @@ SETTINGS_PANEL='crates/observatory-app/src/app/observe/settings_panel.rs'
 GRAPH_TOOLBAR='crates/observatory-app/src/app/observe/graph_toolbar.rs'
 LAYOUT='crates/observatory-app/src/app/observe/layout.rs'
 CANVAS='crates/observatory-app/src/app/observe/canvas.rs'
+CANVAS_BANDS='crates/observatory-app/src/app/observe/support/canvas_bands.rs'
+TREE_LAYOUT='crates/observatory-app/src/app/observe/support/tree_layout.rs'
+POPOUT='crates/observatory-app/src/app/observe/support/popout.rs'
 SETTINGS='crates/observatory-project-state/src/settings.rs'
 ENGINE='crates/observatory-engine/src/lib.rs'
 
@@ -54,7 +57,7 @@ grep -Fq 'pub fn full_width_button' "$WIDGETS"
 grep -Fq 'fitting_columns' "$LAYOUT"
 grep -Fq 'nodes.chunks(columns)' "$LAYOUT"
 grep -Fq 'wrap_text' "$LAYOUT"
-grep -Fq 'paint_depth_bands' "$CANVAS"
+grep -Fq 'canvas_bands::paint' "$CANVAS"
 grep -Fq 'desired_canvas_height' "$CANVAS"
 grep -Fq 'fit_layout_to_width' "$CANVAS"
 ! grep -Fq '560.0_f32' "$OBSERVE"
@@ -62,6 +65,11 @@ grep -Fq 'fit_layout_to_width' "$CANVAS"
 grep -Fq 'Fit view' "$GRAPH_TOOLBAR"
 grep -Fq 'Project root' "$GRAPH_TOOLBAR"
 grep -Fq 'Expand all levels' "$GRAPH_TOOLBAR"
+grep -Fq 'Re-align tree' "$GRAPH_TOOLBAR"
+grep -Fq 'Pop out selected (' "$GRAPH_TOOLBAR"
+grep -Fq 'show_viewport_immediate' "$POPOUT"
+grep -Fq 'TREE_COLUMN_GAP' "$TREE_LAYOUT"
+grep -Fq 'CursorIcon::Grab' "$CANVAS_BANDS"
 grep -Fq 'ui.horizontal_wrapped(|ui|' "$GRAPH_TOOLBAR"
 grep -Fq 'add_sized([88.0, 34.0], egui::Button::new("Zoom out"))' "$GRAPH_TOOLBAR"
 grep -Fq 'add_sized([88.0, 34.0], egui::Button::new("Zoom in"))' "$GRAPH_TOOLBAR"

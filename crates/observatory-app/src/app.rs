@@ -17,7 +17,10 @@ use observatory_domain::{FileId, ProjectSnapshot, SymbolId};
 use observatory_engine::EngineHandle;
 use observatory_guard::{AccessState, ProjectWriteLease};
 
-use self::{observe::ObserveState, project_picker::ProjectPicker};
+use self::{
+    observe::{ObservePopout, ObserveState},
+    project_picker::ProjectPicker,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum View {
@@ -93,6 +96,7 @@ pub struct ObservatoryApp {
     pub(crate) selected_file: Option<FileId>,
     pub(crate) selected_symbol: Option<SymbolId>,
     pub(crate) observe: ObserveState,
+    pub(crate) observe_popout: Option<ObservePopout>,
     pub(crate) alert_search: String,
     pub(crate) guardrails_dirty: bool,
     pub(crate) basic_config_hash: Option<String>,
@@ -120,6 +124,7 @@ impl ObservatoryApp {
             selected_file: None,
             selected_symbol: None,
             observe: ObserveState::default(),
+            observe_popout: None,
             alert_search: String::new(),
             guardrails_dirty: false,
             basic_config_hash: None,

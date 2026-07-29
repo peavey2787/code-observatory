@@ -8,18 +8,18 @@ use observatory_project_state::{CustomFileCategory, DepthAppearance, RgbColor};
 
 use super::{
     model::{VisualDepthContext, VisualGraph, VisualNode},
-    palette,
+    palette, tree_layout,
 };
 
-const OUTER_PADDING: f32 = 18.0;
-const BAND_PADDING: f32 = 14.0;
-const BAND_HEADER_PADDING: f32 = 16.0;
-const BAND_LABEL_LINE: f32 = 15.0;
-const BAND_DESCRIPTION_LINE: f32 = 14.0;
+pub(super) const OUTER_PADDING: f32 = 18.0;
+pub(super) const BAND_PADDING: f32 = 14.0;
+pub(super) const BAND_HEADER_PADDING: f32 = 16.0;
+pub(super) const BAND_LABEL_LINE: f32 = 15.0;
+pub(super) const BAND_DESCRIPTION_LINE: f32 = 14.0;
 const HORIZONTAL_GAP: f32 = 16.0;
-const VERTICAL_GAP: f32 = 14.0;
+pub(super) const VERTICAL_GAP: f32 = 14.0;
 const BAND_GAP: f32 = 18.0;
-const BRANCH_BAND_WIDTH: f32 = 312.0;
+pub(super) const BRANCH_BAND_WIDTH: f32 = 312.0;
 const PREFERRED_NODE_WIDTH: f32 = 264.0;
 const MINIMUM_NODE_WIDTH: f32 = 176.0;
 const MINIMUM_NODE_HEIGHT: f32 = 82.0;
@@ -46,6 +46,7 @@ pub(crate) struct DepthBand {
     pub default_name: String,
     pub terminal: bool,
     pub rect: Rect,
+    pub header_height: f32,
     pub label_lines: Vec<String>,
     pub description_lines: Vec<String>,
     pub color: Option<RgbColor>,
@@ -63,13 +64,15 @@ pub(crate) fn build(
     graph: &VisualGraph,
     custom_categories: &[CustomFileCategory],
     depth_appearances: &[DepthAppearance],
+    branch_offsets: &HashMap<String, Vec2>,
 ) -> CanvasLayout {
     if graph.nodes.iter().any(|node| node.section_id.is_some()) {
-        build_sectioned(
+        tree_layout::build(
             viewport_width,
             graph,
             custom_categories,
             depth_appearances,
+            branch_offsets,
         )
     } else {
         build_layered(
@@ -79,190 +82,6 @@ pub(crate) fn build(
             depth_appearances,
         )
     }
-}
-
-fn build_sectioned(
-    viewport_width: f32,
-    graph: &VisualGraph,
-    custom_categories: &[CustomFileCategory],
-    depth_appearances: &[DepthAppearance],
-) -> CanvasLayout {
-    let contexts = graph
-        .depth_contexts
-        .iter()
-        .map(|context| (context.id.as_str(), context))
-        .collect::<HashMap<_, _>>();
-    let mut grouped = BTreeMap::<String, Vec<&VisualNode>>::new();
-    for node in &graph.nodes {
-        let Some(section_id) = node.section_id.as_ref() else {
-            continue;
-        };
-        grouped.entry(section_id.clone()).or_default().push(node);
-    }
-
-    let mut rows = BTreeMap::<usize, Vec<PreparedBand>>::new();
-    for (section_id, mut nodes) in grouped {
-        sort_nodes(&mut nodes, custom_categories);
-        let context = contexts.get(section_id.as_str()).copied();
-        let depth = context.map_or(1, |context| context.depth);
-        rows.entry(depth).or_default().push(prepare_branch_band(
-            section_id,
-            context,
-            depth,
-            nodes,
-            depth_appearances,
-        ));
-    }
-    for bands in rows.values_mut() {
-        bands.sort_by(|left, right| {
-            left.folder_path
-                .cmp(&right.folder_path)
-                .then_with(|| left.section_id.cmp(&right.section_id))
-        });
-    }
-
-    let mut geometries = HashMap::new();
-    let mut bands = Vec::new();
-    let mut row_top = OUTER_PADDING;
-    let mut maximum_right = viewport_width.max(BRANCH_BAND_WIDTH + OUTER_PADDING * 2.0);
-    for prepared_bands in rows.into_values() {
-        let row_height = prepared_bands
-            .iter()
-            .map(|band| band.height)
-            .fold(0.0_f32, f32::max);
-        let mut band_left = OUTER_PADDING;
-        for prepared in prepared_bands {
-            place_branch_band(
-                prepared,
-                band_left,
-                row_top,
-                &mut geometries,
-                &mut bands,
-            );
-            band_left += BRANCH_BAND_WIDTH + BAND_GAP;
-        }
-        maximum_right = maximum_right.max(band_left - BAND_GAP + OUTER_PADDING);
-        row_top += row_height + BAND_GAP;
-    }
-    let bottom = (row_top - BAND_GAP + OUTER_PADDING).max(OUTER_PADDING * 2.0);
-    CanvasLayout {
-        nodes: geometries,
-        bands,
-        bounds: Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(maximum_right, bottom)),
-    }
-}
-
-struct PreparedBand {
-    section_id: String,
-    depth: usize,
-    folder_path: Option<PathBuf>,
-    default_name: String,
-    terminal: bool,
-    label_lines: Vec<String>,
-    description_lines: Vec<String>,
-    color: Option<RgbColor>,
-    nodes: Vec<PreparedNode>,
-    header_height: f32,
-    height: f32,
-}
-
-fn prepare_branch_band(
-    section_id: String,
-    context: Option<&VisualDepthContext>,
-    depth: usize,
-    nodes: Vec<&VisualNode>,
-    depth_appearances: &[DepthAppearance],
-) -> PreparedBand {
-    let appearance = depth_appearance(depth_appearances, context, depth);
-    let default_name = context
-        .map(|context| context.default_name.as_str())
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or("Depth")
-        .to_owned();
-    let name = appearance
-        .map(|appearance| appearance.name.trim())
-        .filter(|name| !name.is_empty())
-        .unwrap_or(&default_name);
-    let header_characters = ((BRANCH_BAND_WIDTH - 56.0) / 7.0).floor() as usize;
-    let label_lines = wrap_text(&format!("Depth {depth} · {name}"), header_characters, 3);
-    let description = appearance
-        .map(|appearance| appearance.description.trim())
-        .filter(|description| !description.is_empty())
-        .or_else(|| {
-            context
-                .map(|context| context.default_description.trim())
-                .filter(|description| !description.is_empty())
-        })
-        .unwrap_or_default();
-    let description_lines = wrap_text(description, header_characters, 6);
-    let header_height = header_height(&label_lines, &description_lines);
-    let node_width = BRANCH_BAND_WIDTH - BAND_PADDING * 2.0;
-    let nodes = nodes
-        .into_iter()
-        .map(|node| prepare_node(node, node_width))
-        .collect::<Vec<_>>();
-    let nodes_height = nodes.iter().map(|node| node.height).sum::<f32>()
-        + VERTICAL_GAP * nodes.len().saturating_sub(1) as f32;
-    let height = header_height + BAND_PADDING * 2.0 + nodes_height;
-    PreparedBand {
-        section_id,
-        depth,
-        folder_path: context.and_then(|context| context.folder_path.clone()),
-        default_name,
-        terminal: context.is_some_and(|context| context.terminal),
-        label_lines,
-        description_lines,
-        color: appearance.map(|appearance| appearance.color),
-        nodes,
-        header_height,
-        height,
-    }
-}
-
-fn place_branch_band(
-    prepared: PreparedBand,
-    left: f32,
-    top: f32,
-    geometries: &mut HashMap<String, NodeGeometry>,
-    bands: &mut Vec<DepthBand>,
-) {
-    let band_rect = Rect::from_min_size(
-        Pos2::new(left, top),
-        Vec2::new(BRANCH_BAND_WIDTH, prepared.height),
-    );
-    let mut node_top = top + prepared.header_height + BAND_PADDING;
-    let node_left = left + BAND_PADDING;
-    let node_width = BRANCH_BAND_WIDTH - BAND_PADDING * 2.0;
-    for node in prepared.nodes {
-        let height = node.height;
-        geometries.insert(
-            node.id,
-            NodeGeometry {
-                rect: Rect::from_min_size(
-                    Pos2::new(node_left, node_top),
-                    Vec2::new(node_width, height),
-                ),
-                label_lines: node.label_lines,
-                detail_lines: node.detail_lines,
-            },
-        );
-        node_top += height + VERTICAL_GAP;
-    }
-    let collapsible_path = (prepared.depth > 1)
-        .then(|| prepared.folder_path.clone())
-        .flatten();
-    bands.push(DepthBand {
-        section_id: Some(prepared.section_id),
-        depth: prepared.depth,
-        folder_path: prepared.folder_path,
-        collapsible_path,
-        default_name: prepared.default_name,
-        terminal: prepared.terminal,
-        rect: band_rect,
-        label_lines: prepared.label_lines,
-        description_lines: prepared.description_lines,
-        color: prepared.color,
-    });
 }
 
 fn build_layered(
@@ -354,6 +173,7 @@ fn build_layered(
                 Pos2::new(OUTER_PADDING, band_top),
                 Pos2::new(logical_width - OUTER_PADDING, band_bottom),
             ),
+            header_height,
             label_lines,
             description_lines,
             color: appearance.map(|appearance| appearance.color),
@@ -370,13 +190,16 @@ fn build_layered(
     }
 }
 
-fn header_height(label_lines: &[String], description_lines: &[String]) -> f32 {
+pub(super) fn header_height(label_lines: &[String], description_lines: &[String]) -> f32 {
     BAND_HEADER_PADDING
         + label_lines.len() as f32 * BAND_LABEL_LINE
         + description_lines.len() as f32 * BAND_DESCRIPTION_LINE
 }
 
-fn sort_nodes(nodes: &mut Vec<&VisualNode>, custom_categories: &[CustomFileCategory]) {
+pub(super) fn sort_nodes(
+    nodes: &mut Vec<&VisualNode>,
+    custom_categories: &[CustomFileCategory],
+) {
     nodes.sort_by(|left, right| {
         palette::sort_rank(left, custom_categories)
             .cmp(&palette::sort_rank(right, custom_categories))
@@ -390,7 +213,7 @@ fn sort_nodes(nodes: &mut Vec<&VisualNode>, custom_categories: &[CustomFileCateg
     });
 }
 
-fn depth_appearance<'a>(
+pub(super) fn depth_appearance<'a>(
     appearances: &'a [DepthAppearance],
     context: Option<&VisualDepthContext>,
     depth: usize,
@@ -413,14 +236,14 @@ fn fitting_columns(content_width: f32, node_width: f32) -> usize {
     (((content_width + HORIZONTAL_GAP) / (node_width + HORIZONTAL_GAP)).floor() as usize).max(1)
 }
 
-struct PreparedNode {
-    id: String,
-    height: f32,
-    label_lines: Vec<String>,
-    detail_lines: Vec<String>,
+pub(super) struct PreparedNode {
+    pub id: String,
+    pub height: f32,
+    pub label_lines: Vec<String>,
+    pub detail_lines: Vec<String>,
 }
 
-fn prepare_node(node: &VisualNode, width: f32) -> PreparedNode {
+pub(super) fn prepare_node(node: &VisualNode, width: f32) -> PreparedNode {
     let label_characters = ((width - LABEL_HORIZONTAL_RESERVE) / LABEL_CHARACTER_WIDTH)
         .floor()
         .max(8.0) as usize;
@@ -439,7 +262,11 @@ fn prepare_node(node: &VisualNode, width: f32) -> PreparedNode {
     }
 }
 
-fn wrap_text(value: &str, maximum_characters: usize, maximum_lines: usize) -> Vec<String> {
+pub(super) fn wrap_text(
+    value: &str,
+    maximum_characters: usize,
+    maximum_lines: usize,
+) -> Vec<String> {
     if value.is_empty() {
         return Vec::new();
     }

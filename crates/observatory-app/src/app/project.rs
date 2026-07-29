@@ -96,6 +96,7 @@ impl ObservatoryApp {
         self.selected_symbol = None;
         self.editor = EditorState::default();
         self.observe = ObserveState::from_settings(project_settings);
+        self.observe_popout = None;
         self.guardrails_dirty = false;
         self.basic_config_hash = Some(basic_config_hash);
         self.automatic_review_enabled = automatic_review_enabled;

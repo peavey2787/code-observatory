@@ -1,6 +1,10 @@
 mod actions;
 mod breadcrumbs;
 mod canvas;
+#[path = "support/canvas_bands.rs"]
+mod canvas_bands;
+#[path = "support/canvas_nodes.rs"]
+mod canvas_nodes;
 mod clipboard;
 mod custom_categories;
 mod dependencies;
@@ -18,18 +22,22 @@ mod management;
 mod model;
 mod palette;
 mod physical_file_actions;
+#[path = "support/popout.rs"]
+mod popout;
 mod reference_actions;
 mod settings_panel;
 mod shell_runner;
 mod symbols;
 mod topology;
+#[path = "support/tree_layout.rs"]
+mod tree_layout;
 
 use eframe::egui::{self, RichText};
 use observatory_project_state::{
     ObserveQuickFilter, ObserveViewKind, save_project_settings,
 };
 
-pub(crate) use model::{ObserveSelection, ObserveState};
+pub(crate) use model::{ObservePopout, ObserveSelection, ObserveState};
 use model::VisualGraph;
 
 use super::{ObservatoryApp, View};
@@ -67,6 +75,8 @@ impl ObservatoryApp {
             let graph = self.build_observe_graph(&snapshot);
             self.observe_graph_section(ui, &snapshot, &graph);
         });
+        let context = ui.ctx().clone();
+        self.show_observe_popout(&context, &snapshot);
         self.finish_observe_interactions(&snapshot);
         if hidden_items::show_window(
             ui.ctx(),
@@ -197,7 +207,7 @@ impl ObservatoryApp {
                     .wrap(),
                 );
                 ui.add_space(8.0);
-                self.observe_graph_toolbar(ui, snapshot);
+                self.observe_graph_toolbar(ui, snapshot, true);
                 ui.separator();
                 canvas::show(ui, graph, &mut self.observe, &colors);
                 ui.add_space(12.0);
