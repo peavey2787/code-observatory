@@ -76,4 +76,10 @@ grep -Fq 'Observed evidence' "$INSPECT/metrics.rs"
 grep -Fq 'Required evidence' "$INSPECT/metrics.rs"
 grep -Fq 'cached_audit' "$CACHE"
 
+grep -Fq 'show_viewport_immediate' "$INSPECT/mod.rs"
+grep -Fq 'Run all tests (including disabled)' "$INSPECT/mod.rs"
+grep -Fq 'Refresh enabled tests' "$INSPECT/mod.rs"
+grep -Fq 'RunMetric' "$INSPECT/mod.rs"
+grep -Fq 'checkbox(&mut enabled' "$INSPECT/metrics.rs"
+
 printf 'Audit taxonomy, generic scopes, configuration, evidence states, and layered Inspect checks passed.\n'

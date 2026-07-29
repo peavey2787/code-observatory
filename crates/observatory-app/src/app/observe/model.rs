@@ -26,6 +26,15 @@ pub(crate) use popout_state::ObservePopout;
 pub(crate) const EXPANSION_BATCH_SIZE: usize = 128;
 
 #[derive(Debug, Clone)]
+pub(crate) struct InspectWindow {
+    pub id: u64,
+    pub scope: AuditScope,
+    pub metric_search: String,
+    pub report: Option<Arc<AuditReport>>,
+    pub plan: Option<Arc<AuditExecutionPlan>>,
+    pub run_preferences: Option<AuditPreferences>,
+}
+
 pub(crate) struct InspectCache {
     pub snapshot_key: String,
     pub scope: AuditScope,
@@ -150,45 +159,6 @@ impl VisualGraph {
         self.filtered(|node| selected_node_ids.contains(&node.id))
     }
 
-    #[must_use]
-    pub fn selected_topology_subgraph(
-        &self,
-        selected_node_ids: &BTreeSet<String>,
-    ) -> Self {
-        let directory_roots = self
-            .nodes
-            .iter()
-            .filter(|node| {
-                selected_node_ids.contains(&node.id)
-                    && matches!(node.kind, VisualNodeKind::Project | VisualNodeKind::Directory)
-            })
-            .filter_map(|node| node.path.clone())
-            .collect::<Vec<_>>();
-        self.filtered(|node| {
-            selected_node_ids.contains(&node.id)
-                || node.path.as_deref().is_some_and(|path| {
-                    directory_roots
-                        .iter()
-                        .any(|root| path != root.as_path() && path.starts_with(root))
-                })
-        })
-    }
-
-    #[must_use]
-    pub fn selected_directory_paths(
-        &self,
-        selected_node_ids: &BTreeSet<String>,
-    ) -> BTreeSet<PathBuf> {
-        self.nodes
-            .iter()
-            .filter(|node| {
-                selected_node_ids.contains(&node.id)
-                    && matches!(node.kind, VisualNodeKind::Project | VisualNodeKind::Directory)
-            })
-            .filter_map(|node| node.path.clone())
-            .collect()
-    }
-
     fn filtered(&self, keep: impl Fn(&VisualNode) -> bool) -> Self {
         let mut graph = self.clone();
         graph.nodes.retain(keep);
@@ -254,7 +224,8 @@ pub(crate) struct ObserveState {
     pub palette_draft: ObserveColors,
     pub pending_open_file: Option<PathBuf>,
     pub pending_inspect: Option<AuditScope>,
-    pub inspect_metric_search: String,
+    pub inspect_windows: Vec<InspectWindow>,
+    pub next_inspect_window_id: u64,
     pub inspect_cache: Option<InspectCache>,
     pub graph_cache: Option<ObserveGraphCache>,
     pub layout_cache: Option<ObserveLayoutCache>,
@@ -299,7 +270,8 @@ impl ObserveState {
             palette_draft,
             pending_open_file: None,
             pending_inspect: None,
-            inspect_metric_search: String::new(),
+            inspect_windows: Vec::new(),
+            next_inspect_window_id: 1,
             inspect_cache: None,
             graph_cache: None,
             layout_cache: None,
@@ -312,6 +284,22 @@ impl ObserveState {
             last_trashed: None,
             clipboard_job: ClipboardJob::default(),
         }
+    }
+
+    pub fn queue_pending_inspect_window(&mut self) {
+        let Some(scope) = self.pending_inspect.take() else {
+            return;
+        };
+        let id = self.next_inspect_window_id;
+        self.next_inspect_window_id = self.next_inspect_window_id.saturating_add(1);
+        self.inspect_windows.push(InspectWindow {
+            id,
+            scope,
+            metric_search: String::new(),
+            report: None,
+            plan: None,
+            run_preferences: None,
+        });
     }
 
     pub fn apply_settings(&mut self, settings: ProjectSettings) {

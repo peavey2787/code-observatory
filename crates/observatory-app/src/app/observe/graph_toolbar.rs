@@ -13,6 +13,7 @@ impl ObservatoryApp {
         ui: &mut egui::Ui,
         snapshot: &observatory_domain::ProjectSnapshot,
         allow_popout: bool,
+        allow_tree_navigation: bool,
         expansion_roots: Option<&BTreeSet<PathBuf>>,
     ) {
         ui.horizontal_wrapped(|ui| {
@@ -43,7 +44,7 @@ impl ObservatoryApp {
                 self.observe.reset_camera();
             }
 
-            if self.observe.settings.observe.view == ObserveViewKind::Topology {
+            if allow_tree_navigation && self.observe.settings.observe.view == ObserveViewKind::Topology {
                 if ui
                     .add_sized([112.0, 34.0], egui::Button::new("Re-align tree"))
                     .on_hover_text(

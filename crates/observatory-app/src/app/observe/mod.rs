@@ -221,7 +221,7 @@ impl ObservatoryApp {
                     .wrap(),
                 );
                 ui.add_space(8.0);
-                self.observe_graph_toolbar(ui, snapshot, true, None);
+                self.observe_graph_toolbar(ui, snapshot, true, true, None);
                 ui.separator();
                 canvas::show(ui, graph, &mut self.observe, &colors);
                 ui.add_space(12.0);

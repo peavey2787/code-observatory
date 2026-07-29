@@ -6,6 +6,7 @@ use std::{
 };
 
 use eframe::egui::Vec2;
+use observatory_project_state::HiddenObserveNode;
 
 use super::{
     ExpansionJob, ObserveGraphCache, ObserveLayoutCache, ObserveSelection, ObserveState,
@@ -15,6 +16,8 @@ use super::{
 pub(crate) struct ObservePopout {
     pub node_ids: BTreeSet<String>,
     pub locked_to_selection: bool,
+    pub hidden_items_open: bool,
+    pub hidden_nodes: Vec<HiddenObserveNode>,
     expanded_directories: BTreeSet<PathBuf>,
     selection: Option<ObserveSelection>,
     multi_selected_node_ids: BTreeSet<String>,
@@ -23,7 +26,6 @@ pub(crate) struct ObservePopout {
     fit_requested: bool,
     branch_offsets: HashMap<String, Vec2>,
     pending_center_branch: Option<PathBuf>,
-    selected_roots: Option<BTreeSet<PathBuf>>,
     projection_cache: Option<ObserveGraphCache>,
     graph_cache: Option<ObserveGraphCache>,
     layout_cache: Option<ObserveLayoutCache>,
@@ -41,6 +43,8 @@ impl ObservePopout {
         Self {
             node_ids,
             locked_to_selection: true,
+            hidden_items_open: false,
+            hidden_nodes: Vec::new(),
             expanded_directories,
             selection,
             multi_selected_node_ids,
@@ -49,7 +53,6 @@ impl ObservePopout {
             fit_requested: true,
             branch_offsets: HashMap::new(),
             pending_center_branch: None,
-            selected_roots: None,
             projection_cache: None,
             graph_cache: None,
             layout_cache: None,
@@ -57,23 +60,15 @@ impl ObservePopout {
         }
     }
 
-    pub fn selected_roots(&mut self, graph: &VisualGraph) -> BTreeSet<PathBuf> {
-        self.selected_roots
-            .get_or_insert_with(|| graph.selected_directory_paths(&self.node_ids))
-            .clone()
-    }
-
     pub fn projected_graph(
         &mut self,
         full_graph: &Arc<VisualGraph>,
-        topology: bool,
     ) -> Arc<VisualGraph> {
         if !self.locked_to_selection {
             return Arc::clone(full_graph);
         }
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         full_graph.revision.hash(&mut hasher);
-        topology.hash(&mut hasher);
         for node_id in &self.node_ids {
             node_id.hash(&mut hasher);
         }
@@ -85,11 +80,7 @@ impl ObservePopout {
         {
             return Arc::clone(&cache.graph);
         }
-        let graph = Arc::new(if topology {
-            full_graph.selected_topology_subgraph(&self.node_ids)
-        } else {
-            full_graph.selected_subgraph(&self.node_ids)
-        });
+        let graph = Arc::new(full_graph.selected_subgraph(&self.node_ids));
         self.projection_cache = Some(ObserveGraphCache {
             key,
             graph: Arc::clone(&graph),
@@ -117,6 +108,11 @@ impl ObservePopout {
         std::mem::swap(
             &mut self.multi_selected_node_ids,
             &mut state.multi_selected_node_ids,
+        );
+        std::mem::swap(&mut self.hidden_items_open, &mut state.hidden_items_open);
+        std::mem::swap(
+            &mut self.hidden_nodes,
+            &mut state.settings.observe.hidden_nodes,
         );
     }
 }

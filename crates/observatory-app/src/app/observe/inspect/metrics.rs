@@ -5,13 +5,18 @@ use observatory_domain::{
     AuditReport, MetricDefinition, MetricResult, MetricState, PresentationLevel,
 };
 
+use observatory_project_state::AuditPreferences;
+
 use crate::theme::MUTED;
+use super::InspectAction;
 
 pub(super) fn show_level(
     ui: &mut egui::Ui,
     level: PresentationLevel,
     definitions: &[MetricDefinition],
     report: &AuditReport,
+    preferences: &mut AuditPreferences,
+    action: &mut Option<InspectAction>,
 ) {
     let mut categories = BTreeMap::<&str, Vec<(&MetricDefinition, &MetricResult)>>::new();
     for definition in definitions
@@ -31,7 +36,7 @@ pub(super) fn show_level(
             .default_open(level == PresentationLevel::Core)
             .show(ui, |ui| {
                 for (definition, result) in metrics {
-                    metric_row(ui, definition, result);
+                    metric_row(ui, definition, result, preferences, action);
                 }
             });
     }
@@ -41,11 +46,22 @@ fn metric_row(
     ui: &mut egui::Ui,
     definition: &MetricDefinition,
     result: &MetricResult,
+    preferences: &mut AuditPreferences,
+    action: &mut Option<InspectAction>,
 ) {
     let value = result
         .value
         .as_ref()
         .map_or_else(|| result.state.label().to_owned(), observatory_domain::MetricValue::display);
+    ui.horizontal_wrapped(|ui| {
+        let mut enabled = preferences.metric_enabled(definition);
+        if ui.checkbox(&mut enabled, "").on_hover_text("Enable or disable this metric").changed() {
+            preferences.set_metric_enabled(definition.id, enabled);
+        }
+        if ui.small_button("Run").on_hover_text("Run only this metric for the inspected scope").clicked() {
+            *action = Some(InspectAction::RunMetric(definition.id.to_owned()));
+        }
+    });
     let title = format!("{} · {} · {}", state_glyph(result.state), definition.name, value);
     egui::CollapsingHeader::new(title)
         .default_open(false)

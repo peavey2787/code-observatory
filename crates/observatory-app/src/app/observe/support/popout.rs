@@ -1,10 +1,7 @@
-use std::{collections::BTreeSet, path::PathBuf};
-
 use eframe::egui::{self, Align, Layout, RichText};
-use observatory_project_state::ObserveViewKind;
 
 use super::{
-    canvas,
+    canvas, hidden_items,
     model::{EXPANSION_BATCH_SIZE, VisualGraph},
 };
 use crate::{app::ObservatoryApp, theme::MUTED, widgets};
@@ -23,11 +20,7 @@ impl ObservatoryApp {
             context.request_repaint();
         }
         let full_graph = self.build_observe_graph(snapshot);
-        let selected_roots = popout.selected_roots(full_graph.as_ref());
-        let graph = popout.projected_graph(
-            &full_graph,
-            self.observe.settings.observe.view == ObserveViewKind::Topology,
-        );
+        let graph = popout.projected_graph(&full_graph);
         let title = format!("Selected Observe graph · {} items", graph.nodes.len());
         let mut keep_open = true;
         let focus_before = self.observe.focus_path.clone();
@@ -57,11 +50,15 @@ impl ObservatoryApp {
                                 ui,
                                 snapshot,
                                 graph.as_ref(),
-                                &selected_roots,
                                 &mut locked_to_selection,
                             );
                         });
                 });
+                let _ = hidden_items::show_window(
+                    child_context,
+                    &mut self.observe.hidden_items_open,
+                    &mut self.observe.settings.observe.hidden_nodes,
+                );
                 if child_context.input(|input| input.viewport().close_requested()) {
                     keep_open = false;
                 }
@@ -84,7 +81,6 @@ impl ObservatoryApp {
         ui: &mut egui::Ui,
         snapshot: &observatory_domain::ProjectSnapshot,
         graph: &VisualGraph,
-        selected_roots: &BTreeSet<PathBuf>,
         locked_to_selection: &mut bool,
     ) {
         let colors = self.observe.settings.observe.colors.clone();
@@ -101,7 +97,7 @@ impl ObservatoryApp {
                     if ui
                         .add_sized([260.0, 34.0], egui::Button::new(label))
                         .on_hover_text(
-                            "Toggle whether this pop-out is restricted to the originally selected nodes and their opened descendants",
+                            "Locked mode shows exactly the selected nodes. Unlock to browse and expand the complete project tree.",
                         )
                         .clicked()
                     {
@@ -121,12 +117,16 @@ impl ObservatoryApp {
                     )
                     .wrap(),
                 );
+                if *locked_to_selection {
+                    ui.label(RichText::new("Locked mode contains only the explicitly selected nodes at every depth. Unlock to reveal or expand other files and folders.").small().color(MUTED));
+                }
                 ui.add_space(8.0);
-                let expansion_roots = (*locked_to_selection).then_some(selected_roots);
+                let expansion_roots = None;
                 self.observe_graph_toolbar(
                     ui,
                     snapshot,
                     false,
+                    !*locked_to_selection,
                     expansion_roots,
                 );
                 ui.separator();
