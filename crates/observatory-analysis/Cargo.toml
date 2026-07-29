@@ -14,6 +14,7 @@ ignore.workspace = true
 observatory-config = { path = "../observatory-config" }
 observatory-domain = { path = "../observatory-domain" }
 observatory-languages = { path = "../observatory-languages" }
+observatory-project-state = { path = "../observatory-project-state" }
 rayon.workspace = true
 
 [lints]

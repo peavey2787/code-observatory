@@ -1,3 +1,4 @@
+mod audit;
 mod alert;
 mod graph;
 mod metric;
@@ -5,6 +6,12 @@ mod model;
 mod project_path;
 
 pub use alert::{Alert, AlertCode, Evidence, Severity};
+pub use audit::{
+    AggregationPolicy, AuditFinding, AuditReport, AuditRunMetadata, AuditScope, AuditScopeKind,
+    EvidenceKind, ExecutionTier, HealthSummary, HotspotSummary, MetricDefinition,
+    MetricMaturity, MetricResult, MetricState, MetricValue, PresentationLevel, TierScore,
+    metric_definitions,
+};
 pub use graph::{AffectedSurface, Confidence, ImpactItem, ReferenceEdge, ReferenceKind, TemporalCoupling};
 pub use metric::{CoverageSummary, MetricSummary, RepositoryMetrics, TrendPoint};
 pub use model::{

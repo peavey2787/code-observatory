@@ -55,24 +55,8 @@ impl ObservatoryApp {
             .iter()
             .find(|appearance| depth_scope_matches(appearance, folder_path, depth))
             .cloned();
-        let legacy_existing = folder_path
-            .is_some()
-            .then(|| {
-                self.observe
-                    .settings
-                    .observe
-                    .depth_appearances
-                    .iter()
-                    .find(|appearance| {
-                        appearance.folder_path.is_none() && appearance.depth == depth
-                    })
-                    .cloned()
-            })
-            .flatten();
         let had_existing = exact_existing.is_some();
-        let mut appearance = exact_existing
-            .or(legacy_existing)
-            .unwrap_or_else(|| DepthAppearance {
+        let mut appearance = exact_existing.unwrap_or_else(|| DepthAppearance {
                 depth,
                 folder_path: folder_path.map(Path::to_path_buf),
                 name: default_name.to_owned(),

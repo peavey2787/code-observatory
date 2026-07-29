@@ -13,6 +13,7 @@ mod depth_actions;
 mod file_manager;
 mod filters;
 mod graph_toolbar;
+mod inspect;
 #[path = "support/hidden_items.rs"]
 mod hidden_items;
 #[path = "support/hidden_nodes.rs"]
@@ -32,13 +33,22 @@ mod topology;
 #[path = "support/tree_layout.rs"]
 mod tree_layout;
 
+use std::{
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+    sync::Arc,
+};
+
 use eframe::egui::{self, RichText};
 use observatory_project_state::{
     ObserveQuickFilter, ObserveViewKind, save_project_settings,
 };
 
-pub(crate) use model::{ObservePopout, ObserveSelection, ObserveState};
-use model::VisualGraph;
+pub(crate) use model::{
+    InspectCache, ObserveGraphCache, ObservePopout, ObserveSelection, ObserveState,
+};
+pub(crate) use topology::TopologyCache;
+use model::{EXPANSION_BATCH_SIZE, VisualGraph};
 
 use super::{ObservatoryApp, View};
 use crate::{theme::MUTED, widgets};
@@ -72,11 +82,15 @@ impl ObservatoryApp {
                 ui.add(egui::Label::new(RichText::new(message).color(MUTED)).wrap());
             }
             ui.add_space(10.0);
+            if self.observe.advance_expansion(EXPANSION_BATCH_SIZE) {
+                ui.ctx().request_repaint();
+            }
             let graph = self.build_observe_graph(&snapshot);
-            self.observe_graph_section(ui, &snapshot, &graph);
+            self.observe_graph_section(ui, &snapshot, graph.as_ref());
         });
         let context = ui.ctx().clone();
         self.show_observe_popout(&context, &snapshot);
+        inspect::show(self, &context, &snapshot);
         self.finish_observe_interactions(&snapshot);
         if hidden_items::show_window(
             ui.ctx(),
@@ -207,7 +221,7 @@ impl ObservatoryApp {
                     .wrap(),
                 );
                 ui.add_space(8.0);
-                self.observe_graph_toolbar(ui, snapshot, true);
+                self.observe_graph_toolbar(ui, snapshot, true, None);
                 ui.separator();
                 canvas::show(ui, graph, &mut self.observe, &colors);
                 ui.add_space(12.0);
@@ -321,9 +335,22 @@ impl ObservatoryApp {
         }
     }
 
-    fn build_observe_graph(&self, snapshot: &observatory_domain::ProjectSnapshot) -> VisualGraph {
-        let graph = match self.observe.settings.observe.view {
-            ObserveViewKind::Topology => topology::build(
+    fn build_observe_graph(
+        &mut self,
+        snapshot: &observatory_domain::ProjectSnapshot,
+    ) -> Arc<VisualGraph> {
+        let cache_key = self.observe_graph_cache_key(snapshot);
+        if let Some(cache) = self
+            .observe
+            .graph_cache
+            .as_ref()
+            .filter(|cache| cache.key == cache_key)
+        {
+            return Arc::clone(&cache.graph);
+        }
+
+        let mut graph = match self.observe.settings.observe.view {
+            ObserveViewKind::Topology => self.topology_cache.build(
                 snapshot,
                 &self.observe.focus_path,
                 &self.observe.expanded_directories,
@@ -343,19 +370,53 @@ impl ObservatoryApp {
                 &self.observe.search,
             ),
         };
+        graph.revision = cache_key;
         let quick_filter = if self.observe.settings.observe.view == ObserveViewKind::Topology {
             self.observe.settings.observe.quick_filter
         } else {
             ObserveQuickFilter::All
         };
-        filters::apply(
+        let graph = Arc::new(filters::apply(
             graph,
             &self.observe.settings.observe.visibility,
             &self.observe.settings.observe.custom_file_categories,
             quick_filter,
             &self.observe.settings.observe.hidden_nodes,
             self.observe.force_visible_path.as_deref(),
+        ));
+        self.observe.graph_cache = Some(ObserveGraphCache {
+            key: cache_key,
+            graph: Arc::clone(&graph),
+        });
+        graph
+    }
+
+    fn observe_graph_cache_key(
+        &self,
+        snapshot: &observatory_domain::ProjectSnapshot,
+    ) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        snapshot.root.hash(&mut hasher);
+        snapshot.captured_at.hash(&mut hasher);
+        std::mem::discriminant(&self.observe.settings.observe.view).hash(&mut hasher);
+        self.observe.focus_path.hash(&mut hasher);
+        self.observe.search.hash(&mut hasher);
+        self.selected_file.hash(&mut hasher);
+        self.observe.settings.observe.layers_shown.hash(&mut hasher);
+        self.observe.settings.observe.show_low_confidence.hash(&mut hasher);
+        format!(
+            "{:?}{:?}{:?}{:?}",
+            self.observe.settings.observe.quick_filter,
+            self.observe.settings.observe.visibility,
+            self.observe.settings.observe.custom_file_categories,
+            self.observe.settings.observe.hidden_nodes,
         )
+        .hash(&mut hasher);
+        self.observe.force_visible_path.hash(&mut hasher);
+        for path in &self.observe.expanded_directories {
+            path.hash(&mut hasher);
+        }
+        hasher.finish()
     }
 
     fn persist_observe_settings(&mut self, rescan: bool) {

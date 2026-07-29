@@ -1,3 +1,4 @@
+mod audit_cache;
 mod chrome;
 mod diff;
 mod editor;
@@ -18,7 +19,7 @@ use observatory_engine::EngineHandle;
 use observatory_guard::{AccessState, ProjectWriteLease};
 
 use self::{
-    observe::{ObservePopout, ObserveState},
+    observe::{ObservePopout, ObserveState, TopologyCache},
     project_picker::ProjectPicker,
 };
 
@@ -97,6 +98,7 @@ pub struct ObservatoryApp {
     pub(crate) selected_symbol: Option<SymbolId>,
     pub(crate) observe: ObserveState,
     pub(crate) observe_popout: Option<ObservePopout>,
+    pub(crate) topology_cache: TopologyCache,
     pub(crate) alert_search: String,
     pub(crate) guardrails_dirty: bool,
     pub(crate) basic_config_hash: Option<String>,
@@ -125,6 +127,7 @@ impl ObservatoryApp {
             selected_symbol: None,
             observe: ObserveState::default(),
             observe_popout: None,
+            topology_cache: TopologyCache::default(),
             alert_search: String::new(),
             guardrails_dirty: false,
             basic_config_hash: None,

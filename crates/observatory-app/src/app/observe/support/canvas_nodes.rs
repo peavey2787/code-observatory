@@ -1,6 +1,7 @@
 use eframe::egui::{
     self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2,
 };
+use observatory_domain::AuditScope;
 use observatory_project_state::ObserveColors;
 
 use super::{
@@ -53,27 +54,19 @@ pub(crate) fn paint(
         ),
         Vec2::splat(hide_size),
     );
-    let left_click_rect = Rect::from_min_max(
-        node_rect.min,
-        Pos2::new(hide_rect.left() - 2.0 * state.zoom, node_rect.bottom()),
-    );
-    let lower_right_click_rect = Rect::from_min_max(
-        Pos2::new(
-            hide_rect.left() - 2.0 * state.zoom,
-            hide_rect.bottom() + 2.0 * state.zoom,
-        ),
-        node_rect.max,
-    );
-    let left_response = ui.interact(
-        left_click_rect,
-        ui.make_persistent_id(("observe-node-main", &node.id)),
-        Sense::click(),
-    );
-    let lower_response = ui.interact(
-        lower_right_click_rect,
-        ui.make_persistent_id(("observe-node-lower", &node.id)),
-        Sense::click(),
-    );
+    let inspect_scope = inspect_scope(node);
+    let inspect_rect = inspect_scope.as_ref().map(|_| {
+        let width = (88.0 * state.zoom).clamp(72.0, 112.0);
+        let height = (24.0 * state.zoom).clamp(20.0, 30.0);
+        Rect::from_center_size(
+            Pos2::new(
+                node_rect.center().x,
+                node_rect.bottom() - height * 0.5 - 5.0 * state.zoom,
+            ),
+            Vec2::new(width, height),
+        )
+    });
+
     if ui
         .put(hide_rect, egui::Button::new("×").small())
         .on_hover_text("Hide this node immediately")
@@ -87,9 +80,39 @@ pub(crate) fn paint(
         ui.ctx().request_repaint();
         return;
     }
+    if let (Some(scope), Some(rect)) = (inspect_scope, inspect_rect) {
+        if ui
+            .put(rect, egui::Button::new("Inspect").small())
+            .on_hover_text("Open layered metrics and evidence for this item")
+            .clicked()
+        {
+            state.pending_inspect = Some(scope);
+            ui.ctx().request_repaint();
+            return;
+        }
+    }
 
-    let double_clicked = left_response.double_clicked() || lower_response.double_clicked();
-    let clicked = left_response.clicked() || lower_response.clicked();
+    let responses = interaction_rects(node_rect, hide_rect, inspect_rect)
+        .into_iter()
+        .enumerate()
+        .map(|(index, rect)| {
+            ui.interact(
+                rect,
+                ui.make_persistent_id((
+                    if index == 0 {
+                        "observe-node-main"
+                    } else {
+                        "observe-node-lower"
+                    },
+                    &node.id,
+                    index,
+                )),
+                Sense::click(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let double_clicked = responses.iter().any(|response| response.double_clicked());
+    let clicked = responses.iter().any(|response| response.clicked());
     let control_down = ui.input(|input| input.modifiers.ctrl);
     if clicked && control_down {
         state.toggle_multi_selection(&node.id);
@@ -108,6 +131,48 @@ pub(crate) fn paint(
         } else {
             selection_for_node(node)
         };
+    }
+}
+
+fn interaction_rects(node: Rect, hide: Rect, inspect: Option<Rect>) -> Vec<Rect> {
+    let bottom_limit = inspect.map_or(node.bottom(), |rect| rect.top() - 2.0);
+    let mut rects = vec![Rect::from_min_max(
+        node.min,
+        Pos2::new(hide.left() - 2.0, bottom_limit),
+    )];
+    if hide.bottom() + 2.0 < bottom_limit {
+        rects.push(Rect::from_min_max(
+            Pos2::new(hide.left() - 2.0, hide.bottom() + 2.0),
+            Pos2::new(node.right(), bottom_limit),
+        ));
+    }
+    if let Some(inspect) = inspect {
+        if node.left() < inspect.left() - 2.0 {
+            rects.push(Rect::from_min_max(
+                Pos2::new(node.left(), inspect.top()),
+                Pos2::new(inspect.left() - 2.0, node.bottom()),
+            ));
+        }
+        if inspect.right() + 2.0 < node.right() {
+            rects.push(Rect::from_min_max(
+                Pos2::new(inspect.right() + 2.0, inspect.top()),
+                node.max,
+            ));
+        }
+    }
+    rects
+        .into_iter()
+        .filter(|rect| rect.width() > 1.0 && rect.height() > 1.0)
+        .collect()
+}
+
+fn inspect_scope(node: &VisualNode) -> Option<AuditScope> {
+    let path = node.path.clone()?;
+    match node.kind {
+        VisualNodeKind::Project => Some(AuditScope::Repository),
+        VisualNodeKind::Directory => Some(AuditScope::Folder { path }),
+        VisualNodeKind::File => Some(AuditScope::File { path }),
+        VisualNodeKind::Container | VisualNodeKind::Symbol | VisualNodeKind::Unresolved => None,
     }
 }
 

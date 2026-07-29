@@ -17,8 +17,12 @@ pub(crate) fn paint(
     state: &mut ObserveState,
     canvas_layout: &CanvasLayout,
 ) {
+    let paint_clip = ui.clip_rect().expand(120.0);
     for (index, band) in canvas_layout.bands.iter().enumerate() {
         let rect = transform_rect(canvas_rect, state, band.rect);
+        if !paint_clip.intersects(rect) {
+            continue;
+        }
         let base = band.color.map_or_else(
             || {
                 if index % 2 == 0 {

@@ -25,6 +25,7 @@ fn long_unbroken_names_wrap_instead_of_escaping_nodes() {
 #[test]
 fn folders_and_readmes_are_grouped_first_at_every_depth() {
     let graph = VisualGraph {
+        revision: 0,
         nodes: vec![
             node("rust", "main.rs", VisualNodeKind::File, "main.rs", None),
             node("readme", "README.md", VisualNodeKind::File, "README.md", None),
@@ -43,6 +44,7 @@ fn folders_and_readmes_are_grouped_first_at_every_depth() {
 #[test]
 fn child_branches_open_to_the_right_and_stack_by_parent() {
     let graph = VisualGraph {
+        revision: 0,
         nodes: vec![
             node("root", "project", VisualNodeKind::Project, "", Some("root")),
             node("path:a", "a", VisualNodeKind::Directory, "a", Some("children:root")),
@@ -88,6 +90,7 @@ fn child_branches_open_to_the_right_and_stack_by_parent() {
 #[test]
 fn manual_branch_offsets_move_only_the_target_section() {
     let graph = VisualGraph {
+        revision: 0,
         nodes: vec![
             node("root", "project", VisualNodeKind::Project, "", Some("root")),
             node("path:a", "a", VisualNodeKind::Directory, "a", Some("children:root")),

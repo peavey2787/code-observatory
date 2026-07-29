@@ -1,5 +1,5 @@
 use eframe::egui::{self, RichText};
-use observatory_domain::{ProjectSnapshot, Severity};
+use observatory_domain::{AuditScope, ProjectSnapshot, Severity};
 
 use super::ObservatoryApp;
 use crate::{
@@ -19,6 +19,48 @@ impl ObservatoryApp {
             ui.label("Building the first snapshot…");
             return;
         };
+
+        let (audit, _plan) = self.cached_audit(&snapshot, AuditScope::Repository);
+        let tier_score = |index: usize| {
+            audit
+                .health
+                .tier_scores
+                .get(index)
+                .and_then(|tier| tier.score)
+                .map_or_else(|| "—".to_owned(), |score| format!("{score:.1}%"))
+        };
+        let audit_cards = [
+            (
+                "Health",
+                audit
+                    .health
+                    .score
+                    .map_or_else(|| "—".to_owned(), |score| format!("{score:.1}%")),
+                "coverage-aware composite",
+            ),
+            (
+                "Analysis coverage",
+                format!("{:.1}%", audit.health.coverage_percent),
+                audit.health.confidence.label(),
+            ),
+            ("Tier 1", tier_score(0), "fast execution"),
+            ("Tier 2", tier_score(1), "deep analysis"),
+            ("Tier 3", tier_score(2), "high assurance"),
+            (
+                "Audit profile",
+                self.observe.settings.audit.profile.label().to_owned(),
+                "configurable metric registry",
+            ),
+        ];
+        widgets::responsive_grid(ui, 180.0, 4, &audit_cards, |ui, card| {
+            widgets::metric_card(ui, card.0, &card.1, card.2);
+        });
+        ui.add_space(8.0);
+        if ui.button("Inspect repository metrics").clicked() {
+            self.observe.pending_inspect = Some(AuditScope::Repository);
+            self.current_view = super::View::Observe;
+        }
+        ui.add_space(12.0);
 
         let summary_cards = [
             ("Code", format_number(snapshot.metrics.code_lines), "logical source lines"),

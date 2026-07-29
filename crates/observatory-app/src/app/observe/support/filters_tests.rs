@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
     #[test]
     fn hiding_git_removes_git_nodes_and_their_edges() {
         let graph = VisualGraph {
+            revision: 0,
             nodes: vec![
                 node("root", "root", VisualNodeKind::Project, ""),
                 node("git", ".github", VisualNodeKind::Directory, ".github"),
@@ -43,6 +44,7 @@ use std::path::{Path, PathBuf};
     #[test]
     fn hiding_git_removes_readmes_inside_github_metadata() {
         let graph = VisualGraph {
+            revision: 0,
             nodes: vec![node(
                 "github-readme",
                 "README.md",
@@ -70,6 +72,7 @@ use std::path::{Path, PathBuf};
     #[test]
     fn hidden_custom_group_removes_matching_files() {
         let graph = VisualGraph {
+            revision: 0,
             nodes: vec![node("config", "app.yaml", VisualNodeKind::File, "app.yaml")],
             edges: Vec::new(),
             depth_contexts: Vec::new(),
@@ -93,6 +96,7 @@ use std::path::{Path, PathBuf};
     #[test]
     fn quick_views_select_exact_requested_node_types() {
         let graph = VisualGraph {
+            revision: 0,
             nodes: vec![
                 node("root", "root", VisualNodeKind::Project, ""),
                 node("folder", "src", VisualNodeKind::Directory, "src"),
@@ -135,6 +139,7 @@ use std::path::{Path, PathBuf};
     #[test]
     fn explicit_hidden_node_overrides_force_visible_path() {
         let graph = VisualGraph {
+            revision: 0,
             nodes: vec![node(
                 "main",
                 "main.rs",
@@ -170,6 +175,7 @@ use std::path::{Path, PathBuf};
         right.section_id = Some("topology-children:b".to_owned());
         right.y = 2.0;
         let graph = VisualGraph {
+            revision: 0,
             nodes: vec![left, right],
             edges: Vec::new(),
             depth_contexts: vec![
@@ -216,6 +222,7 @@ use std::path::{Path, PathBuf};
     #[test]
     fn hidden_folder_removes_its_complete_subtree_until_restored() {
         let graph = VisualGraph {
+            revision: 0,
             nodes: vec![
                 node("src", "src", VisualNodeKind::Directory, "src"),
                 node("nested", "main.rs", VisualNodeKind::File, "src/main.rs"),

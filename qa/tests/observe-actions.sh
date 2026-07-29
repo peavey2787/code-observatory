@@ -26,6 +26,8 @@ LAYOUT_TESTS='crates/observatory-app/src/app/observe/support/layout_tests.rs'
 FILTERS='crates/observatory-app/src/app/observe/filters.rs'
 FILTER_TESTS='crates/observatory-app/src/app/observe/support/filters_tests.rs'
 MODEL='crates/observatory-app/src/app/observe/model.rs'
+MODEL_TESTS='crates/observatory-app/src/app/observe/support/model_tests.rs'
+INSPECT='crates/observatory-app/src/app/observe/inspect/mod.rs'
 PALETTE='crates/observatory-app/src/app/observe/palette.rs'
 CUSTOM='crates/observatory-app/src/app/observe/custom_categories.rs'
 REVIEW='crates/observatory-app/src/app/review.rs'
@@ -98,7 +100,25 @@ grep -Fq 'Pop out selected (' "$GRAPH_TOOLBAR"
 grep -Fq 'input.modifiers.ctrl' "$CANVAS_NODES"
 grep -Fq 'toggle_multi_selection' "$CANVAS_NODES"
 grep -Fq 'show_viewport_immediate' "$POPOUT"
-grep -Fq 'selected_subgraph' "$POPOUT"
+grep -Fq 'selected_subgraph' "$MODEL"
+grep -Fq 'selected_topology_subgraph' "$MODEL"
+grep -Fq 'Locked to selected items' "$POPOUT"
+grep -Fq 'Unlocked · showing all visible items' "$POPOUT"
+grep -Fq 'advance_expansion(EXPANSION_BATCH_SIZE)' "$POPOUT"
+grep -Fq 'Cancel expansion' "$GRAPH_TOOLBAR"
+grep -Fq 'layout_cache_key' "$CANVAS"
+grep -Fq 'ObserveGraphCache' "$MODEL"
+grep -Fq 'observe_graph_cache_key' "$OBSERVE"
+grep -Fq 'projected_graph' "$POPOUT"
+grep -Fq 'locked_popout_reuses_its_projected_graph_until_the_source_changes' "$MODEL_TESTS"
+grep -Fq 'paint_clip' "$CANVAS"
+grep -Fq 'visible_node_indices' "$CANVAS"
+grep -Fq 'edge_indices_by_node' "$LAYOUT"
+grep -Fq 'rendering_culls_nodes_outside_the_visible_logical_region' crates/observatory-app/src/app/observe/support/canvas_tests.rs
+grep -Fq 'Button::new("Inspect")' "$CANVAS_NODES"
+grep -Fq 'observe-inspect-scroll' "$INSPECT"
+grep -Fq 'Summary and priority' "$INSPECT"
+grep -Fq 'Evidence and metric configuration' "$INSPECT"
 grep -Fq '.branch_offsets' "$CANVAS_BANDS"
 grep -Fq '.entry(section_id.clone())' "$CANVAS_BANDS"
 grep -Fq 'CursorIcon::Grab' "$CANVAS_BANDS"
@@ -137,8 +157,8 @@ grep -Fq 'responsive_levels_wrap_to_the_available_width' "$LAYOUT_TESTS"
 grep -Fq 'child_branches_open_to_the_right_and_stack_by_parent' "$LAYOUT_TESTS"
 grep -Fq 'explicit_hidden_node_overrides_force_visible_path' "$FILTER_TESTS"
 grep -Fq 'sectioned_topology_drops_only_the_hidden_parent_section' "$FILTER_TESTS"
-grep -Fq 'toggling_a_directory_twice_expands_then_collapses_its_branch' "$MODEL"
-grep -Fq 'closing_a_branch_removes_only_that_folder_and_its_descendants' "$MODEL"
+grep -Fq 'toggling_a_directory_twice_expands_then_collapses_its_branch' "$MODEL_TESTS"
+grep -Fq 'closing_a_branch_removes_only_that_folder_and_its_descendants' "$MODEL_TESTS"
 grep -Fq 'Close this branch' "$CANVAS_BANDS"
 grep -Fq 'canvas_bands::paint' "$CANVAS"
 ! grep -Fq 'Drag to pan' "$CANVAS"

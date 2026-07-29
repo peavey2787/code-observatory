@@ -32,6 +32,9 @@ qa/tests/observe-workspace.sh
 section 'Observe actions and progressive navigation'
 qa/tests/observe-actions.sh
 
+section 'Audit taxonomy and Inspect architecture'
+qa/tests/audit-taxonomy.sh
+
 section 'Rust lexical structure'
 python3 qa/tools/rust-lexical-check.py
 

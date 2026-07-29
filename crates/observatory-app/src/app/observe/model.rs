@@ -1,13 +1,93 @@
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, VecDeque},
+    hash::{Hash, Hasher},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use eframe::egui::Vec2;
-use observatory_domain::{Confidence, FileId, SymbolId};
-use observatory_project_state::{ObserveColors, ObserveViewKind, ProjectSettings};
+use observatory_analysis::AuditExecutionPlan;
+use observatory_domain::{AuditReport, AuditScope, Confidence, FileId, SymbolId};
+use observatory_project_state::{
+    AuditPreferences, ObserveColors, ObserveViewKind, ProjectSettings,
+};
 
-use super::{clipboard::ClipboardJob, file_manager::TrashRecord};
+use super::{
+    clipboard::ClipboardJob,
+    file_manager::TrashRecord,
+    layout::CanvasLayout,
+};
+
+#[path = "support/popout_state.rs"]
+mod popout_state;
+
+pub(crate) use popout_state::ObservePopout;
+
+pub(crate) const EXPANSION_BATCH_SIZE: usize = 128;
+
+#[derive(Debug, Clone)]
+pub(crate) struct InspectCache {
+    pub snapshot_key: String,
+    pub scope: AuditScope,
+    pub preferences: AuditPreferences,
+    pub report: Arc<AuditReport>,
+    pub plan: Arc<AuditExecutionPlan>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ObserveGraphCache {
+    pub key: u64,
+    pub graph: Arc<VisualGraph>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ObserveLayoutCache {
+    pub key: u64,
+    pub layout: Arc<CanvasLayout>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ExpansionJob {
+    pending: VecDeque<PathBuf>,
+    total: usize,
+    completed: usize,
+}
+
+impl ExpansionJob {
+    #[must_use]
+    pub fn new(paths: BTreeSet<PathBuf>) -> Self {
+        let mut ordered = paths.into_iter().collect::<Vec<_>>();
+        ordered.sort_by(|left, right| {
+            left.components()
+                .count()
+                .cmp(&right.components().count())
+                .then_with(|| left.cmp(right))
+        });
+        let pending = ordered.into_iter().collect::<VecDeque<_>>();
+        let total = pending.len();
+        Self {
+            pending,
+            total,
+            completed: 0,
+        }
+    }
+
+    #[must_use]
+    pub const fn progress(&self) -> (usize, usize) {
+        (self.completed, self.total)
+    }
+
+    fn advance(&mut self, expanded: &mut BTreeSet<PathBuf>, maximum: usize) -> bool {
+        for _ in 0..maximum {
+            let Some(path) = self.pending.pop_front() else {
+                break;
+            };
+            expanded.insert(path);
+            self.completed = self.completed.saturating_add(1);
+        }
+        self.pending.is_empty()
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VisualNodeKind {
@@ -58,6 +138,7 @@ pub(crate) struct VisualEdge {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct VisualGraph {
+    pub revision: u64,
     pub nodes: Vec<VisualNode>,
     pub edges: Vec<VisualEdge>,
     pub depth_contexts: Vec<VisualDepthContext>,
@@ -66,13 +147,51 @@ pub(crate) struct VisualGraph {
 impl VisualGraph {
     #[must_use]
     pub fn selected_subgraph(&self, selected_node_ids: &BTreeSet<String>) -> Self {
-        let mut graph = self.clone();
-        graph
+        self.filtered(|node| selected_node_ids.contains(&node.id))
+    }
+
+    #[must_use]
+    pub fn selected_topology_subgraph(
+        &self,
+        selected_node_ids: &BTreeSet<String>,
+    ) -> Self {
+        let directory_roots = self
             .nodes
-            .retain(|node| selected_node_ids.contains(&node.id));
-        for node in &mut graph.nodes {
-            node.expandable = false;
-        }
+            .iter()
+            .filter(|node| {
+                selected_node_ids.contains(&node.id)
+                    && matches!(node.kind, VisualNodeKind::Project | VisualNodeKind::Directory)
+            })
+            .filter_map(|node| node.path.clone())
+            .collect::<Vec<_>>();
+        self.filtered(|node| {
+            selected_node_ids.contains(&node.id)
+                || node.path.as_deref().is_some_and(|path| {
+                    directory_roots
+                        .iter()
+                        .any(|root| path != root.as_path() && path.starts_with(root))
+                })
+        })
+    }
+
+    #[must_use]
+    pub fn selected_directory_paths(
+        &self,
+        selected_node_ids: &BTreeSet<String>,
+    ) -> BTreeSet<PathBuf> {
+        self.nodes
+            .iter()
+            .filter(|node| {
+                selected_node_ids.contains(&node.id)
+                    && matches!(node.kind, VisualNodeKind::Project | VisualNodeKind::Directory)
+            })
+            .filter_map(|node| node.path.clone())
+            .collect()
+    }
+
+    fn filtered(&self, keep: impl Fn(&VisualNode) -> bool) -> Self {
+        let mut graph = self.clone();
+        graph.nodes.retain(keep);
         let retained_ids = graph
             .nodes
             .iter()
@@ -89,6 +208,12 @@ impl VisualGraph {
         graph
             .depth_contexts
             .retain(|context| retained_sections.contains(&context.id));
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.revision.hash(&mut hasher);
+        for node in &graph.nodes {
+            node.id.hash(&mut hasher);
+        }
+        graph.revision = hasher.finish();
         graph
     }
 }
@@ -128,6 +253,12 @@ pub(crate) struct ObserveState {
     pub hidden_items_open: bool,
     pub palette_draft: ObserveColors,
     pub pending_open_file: Option<PathBuf>,
+    pub pending_inspect: Option<AuditScope>,
+    pub inspect_metric_search: String,
+    pub inspect_cache: Option<InspectCache>,
+    pub graph_cache: Option<ObserveGraphCache>,
+    pub layout_cache: Option<ObserveLayoutCache>,
+    pub expansion_job: Option<ExpansionJob>,
     pub settings_dirty: bool,
     pub action_message: Option<String>,
     pub action_name: String,
@@ -167,6 +298,12 @@ impl ObserveState {
             hidden_items_open: false,
             palette_draft,
             pending_open_file: None,
+            pending_inspect: None,
+            inspect_metric_search: String::new(),
+            inspect_cache: None,
+            graph_cache: None,
+            layout_cache: None,
+            expansion_job: None,
             settings_dirty: false,
             action_message: None,
             action_name: String::new(),
@@ -180,6 +317,9 @@ impl ObserveState {
     pub fn apply_settings(&mut self, settings: ProjectSettings) {
         self.palette_draft = settings.observe.colors.clone();
         self.settings = settings;
+        self.inspect_cache = None;
+        self.graph_cache = None;
+        self.layout_cache = None;
     }
 
     pub fn open_palette_editor(&mut self) {
@@ -194,12 +334,14 @@ impl ObserveState {
 
     pub fn realign_tree(&mut self) {
         self.branch_offsets.clear();
+        self.layout_cache = None;
         self.reset_camera();
     }
 
     pub fn set_topology_focus(&mut self, path: PathBuf) {
         self.focus_path = path;
         self.expanded_directories.clear();
+        self.expansion_job = None;
         self.branch_offsets.clear();
         self.multi_selected_node_ids.clear();
         self.selection = Some(ObserveSelection::Directory(self.focus_path.clone()));
@@ -207,6 +349,7 @@ impl ObserveState {
     }
 
     pub fn toggle_directory(&mut self, path: &Path) {
+        self.expansion_job = None;
         if self.expanded_directories.contains(path) {
             self.collapse_directory(path);
             return;
@@ -217,10 +360,40 @@ impl ObserveState {
     }
 
     pub fn collapse_directory(&mut self, path: &Path) {
+        self.expansion_job = None;
         self.expanded_directories
             .retain(|expanded| expanded.as_path() != path && !expanded.starts_with(path));
         self.pending_center_branch = None;
+        self.layout_cache = None;
         self.fit_requested = false;
+    }
+
+    pub fn start_expand_all(&mut self, mut paths: BTreeSet<PathBuf>) {
+        paths.retain(|path| !self.expanded_directories.contains(path));
+        self.expansion_job = (!paths.is_empty()).then(|| ExpansionJob::new(paths));
+        self.fit_requested = false;
+        self.pending_center_branch = None;
+    }
+
+    pub fn cancel_expand_all(&mut self) {
+        self.expansion_job = None;
+    }
+
+    #[must_use]
+    pub fn expansion_progress(&self) -> Option<(usize, usize)> {
+        self.expansion_job.as_ref().map(ExpansionJob::progress)
+    }
+
+    pub fn advance_expansion(&mut self, maximum: usize) -> bool {
+        let Some(job) = self.expansion_job.as_mut() else {
+            return false;
+        };
+        let finished = job.advance(&mut self.expanded_directories, maximum);
+        self.layout_cache = None;
+        if finished {
+            self.expansion_job = None;
+        }
+        !finished
     }
 
     pub fn toggle_multi_selection(&mut self, node_id: &str) {
@@ -237,143 +410,12 @@ impl ObserveState {
         self.settings.observe.view = view;
         self.selection = None;
         self.multi_selected_node_ids.clear();
+        self.expansion_job = None;
         self.branch_offsets.clear();
         self.reset_camera();
     }
 }
 
-pub(crate) struct ObservePopout {
-    pub node_ids: BTreeSet<String>,
-    pan: Vec2,
-    zoom: f32,
-    fit_requested: bool,
-    branch_offsets: HashMap<String, Vec2>,
-    pending_center_branch: Option<PathBuf>,
-}
-
-impl ObservePopout {
-    #[must_use]
-    pub fn new(node_ids: BTreeSet<String>) -> Self {
-        Self {
-            node_ids,
-            pan: Vec2::new(28.0, 36.0),
-            zoom: 1.0,
-            fit_requested: true,
-            branch_offsets: HashMap::new(),
-            pending_center_branch: None,
-        }
-    }
-
-    pub fn swap_camera(&mut self, state: &mut ObserveState) {
-        std::mem::swap(&mut self.pan, &mut state.pan);
-        std::mem::swap(&mut self.zoom, &mut state.zoom);
-        std::mem::swap(&mut self.fit_requested, &mut state.fit_requested);
-        std::mem::swap(&mut self.branch_offsets, &mut state.branch_offsets);
-        std::mem::swap(
-            &mut self.pending_center_branch,
-            &mut state.pending_center_branch,
-        );
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use std::{
-        collections::BTreeSet,
-        path::{Path, PathBuf},
-    };
-
-    use observatory_domain::Confidence;
-
-    use super::{ObserveState, VisualEdge, VisualGraph, VisualNode, VisualNodeKind};
-
-    #[test]
-    fn toggling_a_directory_twice_expands_then_collapses_its_branch() {
-        let mut state = ObserveState::default();
-        state.toggle_directory(Path::new("src"));
-        assert!(state.expanded_directories.contains(Path::new("src")));
-        state.toggle_directory(Path::new("src"));
-        assert!(!state.expanded_directories.contains(Path::new("src")));
-    }
-
-    #[test]
-    fn newest_expansion_requests_centering_without_refitting_everything() {
-        let mut state = ObserveState::default();
-        state.fit_requested = false;
-        state.toggle_directory(Path::new("src"));
-        assert_eq!(state.pending_center_branch.as_deref(), Some(Path::new("src")));
-        assert!(!state.fit_requested);
-    }
-
-    #[test]
-    fn closing_a_branch_removes_only_that_folder_and_its_descendants() {
-        let mut state = ObserveState::default();
-        state.expanded_directories = [
-            PathBuf::new(),
-            PathBuf::from("src"),
-            PathBuf::from("src/app"),
-            PathBuf::from("tests"),
-        ]
-        .into_iter()
-        .collect();
-
-        state.collapse_directory(Path::new("src"));
-
-        assert!(state.expanded_directories.contains(Path::new("")));
-        assert!(!state.expanded_directories.contains(Path::new("src")));
-        assert!(!state.expanded_directories.contains(Path::new("src/app")));
-        assert!(state.expanded_directories.contains(Path::new("tests")));
-    }
-
-    #[test]
-    fn control_selection_toggles_each_node_independently() {
-        let mut state = ObserveState::default();
-        state.toggle_multi_selection("a");
-        state.toggle_multi_selection("b");
-        state.toggle_multi_selection("a");
-        assert_eq!(
-            state.multi_selected_node_ids,
-            ["b".to_owned()].into_iter().collect()
-        );
-    }
-
-    #[test]
-    fn selected_subgraph_keeps_only_selected_nodes_and_internal_edges() {
-        let graph = VisualGraph {
-            nodes: vec![test_node("a"), test_node("b")],
-            edges: vec![VisualEdge {
-                id: None,
-                from: "a".to_owned(),
-                to: "b".to_owned(),
-                label: "contains".to_owned(),
-                confidence: Confidence::Exact,
-            }],
-            depth_contexts: Vec::new(),
-        };
-        let selected = BTreeSet::from(["a".to_owned()]);
-
-        let filtered = graph.selected_subgraph(&selected);
-
-        assert_eq!(filtered.nodes.len(), 1);
-        assert_eq!(filtered.nodes[0].id, "a");
-        assert!(!filtered.nodes[0].expandable);
-        assert!(filtered.edges.is_empty());
-    }
-
-    fn test_node(id: &str) -> VisualNode {
-        VisualNode {
-            id: id.to_owned(),
-            label: id.to_owned(),
-            detail: String::new(),
-            x: 0.0,
-            y: 0.0,
-            kind: VisualNodeKind::Directory,
-            confidence: Confidence::Exact,
-            path: Some(PathBuf::from(id)),
-            file_id: None,
-            symbol_id: None,
-            section_id: None,
-            expandable: true,
-        }
-    }
-}
+#[path = "support/model_tests.rs"]
+mod tests;

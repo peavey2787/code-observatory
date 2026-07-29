@@ -57,6 +57,9 @@ pub(crate) struct CanvasLayout {
     pub nodes: HashMap<String, NodeGeometry>,
     pub bands: Vec<DepthBand>,
     pub bounds: Rect,
+    pub node_indices_by_vertical: Vec<usize>,
+    pub maximum_node_height: f32,
+    pub edge_indices_by_node: HashMap<String, Vec<usize>>,
 }
 
 pub(crate) fn build(
@@ -183,10 +186,68 @@ fn build_layered(
     let bottom = bands
         .last()
         .map_or(OUTER_PADDING * 2.0, |band| band.rect.bottom() + OUTER_PADDING);
-    CanvasLayout {
-        nodes: geometries,
+    finalize_layout(
+        graph,
+        geometries,
         bands,
-        bounds: Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(logical_width, bottom)),
+        Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(logical_width, bottom)),
+    )
+}
+
+pub(super) fn finalize_layout(
+    graph: &VisualGraph,
+    nodes: HashMap<String, NodeGeometry>,
+    bands: Vec<DepthBand>,
+    bounds: Rect,
+) -> CanvasLayout {
+    let mut node_indices_by_vertical = graph
+        .nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, node)| nodes.contains_key(&node.id).then_some(index))
+        .collect::<Vec<_>>();
+    node_indices_by_vertical.sort_by(|left, right| {
+        let (Some(left_node), Some(right_node)) =
+            (graph.nodes.get(*left), graph.nodes.get(*right))
+        else {
+            return left.cmp(right);
+        };
+        let (Some(left_rect), Some(right_rect)) =
+            (nodes.get(&left_node.id), nodes.get(&right_node.id))
+        else {
+            return left.cmp(right);
+        };
+        left_rect
+            .rect
+            .top()
+            .total_cmp(&right_rect.rect.top())
+            .then_with(|| left_rect.rect.left().total_cmp(&right_rect.rect.left()))
+            .then_with(|| left_node.id.cmp(&right_node.id))
+    });
+    let maximum_node_height = nodes
+        .values()
+        .map(|geometry| geometry.rect.height())
+        .fold(0.0_f32, f32::max);
+    let mut edge_indices_by_node = HashMap::<String, Vec<usize>>::new();
+    for (index, edge) in graph.edges.iter().enumerate() {
+        if nodes.contains_key(&edge.from) && nodes.contains_key(&edge.to) {
+            edge_indices_by_node
+                .entry(edge.from.clone())
+                .or_default()
+                .push(index);
+            edge_indices_by_node
+                .entry(edge.to.clone())
+                .or_default()
+                .push(index);
+        }
+    }
+    CanvasLayout {
+        nodes,
+        bands,
+        bounds,
+        node_indices_by_vertical,
+        maximum_node_height,
+        edge_indices_by_node,
     }
 }
 
@@ -256,7 +317,7 @@ pub(super) fn prepare_node(node: &VisualNode, width: f32) -> PreparedNode {
         + detail_lines.len() as f32 * DETAIL_LINE_HEIGHT;
     PreparedNode {
         id: node.id.clone(),
-        height: (text_height + 54.0).max(MINIMUM_NODE_HEIGHT),
+        height: (text_height + 84.0).max(MINIMUM_NODE_HEIGHT),
         label_lines,
         detail_lines,
     }

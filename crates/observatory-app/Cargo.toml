@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 eframe.workspace = true
+observatory-analysis = { path = "../observatory-analysis" }
 observatory-config = { path = "../observatory-config" }
 observatory-domain = { path = "../observatory-domain" }
 observatory-engine = { path = "../observatory-engine" }

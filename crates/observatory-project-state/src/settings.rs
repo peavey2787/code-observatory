@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use observatory_domain::{Confidence, SymbolId};
 use serde::{Deserialize, Serialize};
 
-use crate::ensure_project_state;
+use crate::{AuditPreferences, ensure_project_state};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -251,6 +251,7 @@ pub struct ReferenceCorrection {
 #[serde(default)]
 pub struct ProjectSettings {
     pub observe: ObservePreferences,
+    pub audit: AuditPreferences,
     pub reference_corrections: Vec<ReferenceCorrection>,
 }
 

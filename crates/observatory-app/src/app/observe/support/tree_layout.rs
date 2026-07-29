@@ -9,8 +9,8 @@ use observatory_project_state::{CustomFileCategory, DepthAppearance, RgbColor};
 use super::{
     layout::{
         BAND_PADDING, BRANCH_BAND_WIDTH, CanvasLayout, DepthBand, NodeGeometry,
-        OUTER_PADDING, PreparedNode, VERTICAL_GAP, depth_appearance, header_height,
-        prepare_node, sort_nodes, wrap_text,
+        OUTER_PADDING, PreparedNode, VERTICAL_GAP, depth_appearance, finalize_layout,
+        header_height, prepare_node, sort_nodes, wrap_text,
     },
     model::{VisualDepthContext, VisualGraph, VisualNode},
 };
@@ -90,11 +90,7 @@ pub(crate) fn build(
     }
 
     let bounds = content_bounds(viewport_width, &geometries, &bands);
-    CanvasLayout {
-        nodes: geometries,
-        bands,
-        bounds,
-    }
+    finalize_layout(graph, geometries, bands, bounds)
 }
 
 struct PreparedBand {

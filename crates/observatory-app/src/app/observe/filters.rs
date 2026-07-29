@@ -1,4 +1,8 @@
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{HashSet, hash_map::DefaultHasher},
+    hash::{Hash, Hasher},
+    path::Path,
+};
 
 use eframe::egui::{self, RichText};
 use observatory_project_state::{
@@ -19,6 +23,12 @@ pub(crate) fn apply(
     hidden_nodes: &[HiddenObserveNode],
     force_visible_path: Option<&Path>,
 ) -> VisualGraph {
+    let mut revision = DefaultHasher::new();
+    graph.revision.hash(&mut revision);
+    format!("{visibility:?}{custom_categories:?}{quick_filter:?}{hidden_nodes:?}")
+        .hash(&mut revision);
+    force_visible_path.hash(&mut revision);
+    graph.revision = revision.finish();
     graph.nodes.retain(|node| {
         let forced = force_visible_path.is_some_and(|forced_path| {
             node.path
