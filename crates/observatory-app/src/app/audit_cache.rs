@@ -11,7 +11,11 @@ impl ObservatoryApp {
         snapshot: &ProjectSnapshot,
         scope: AuditScope,
     ) -> (Arc<AuditReport>, Arc<AuditExecutionPlan>) {
-        let snapshot_key = snapshot.captured_at.to_rfc3339();
+        let snapshot_key = format!(
+            "{}:{}",
+            snapshot.root.display(),
+            snapshot.captured_at.to_rfc3339(),
+        );
         if let Some(cache) = self.observe.inspect_cache.as_ref().filter(|cache| {
             cache.snapshot_key == snapshot_key
                 && cache.scope == scope

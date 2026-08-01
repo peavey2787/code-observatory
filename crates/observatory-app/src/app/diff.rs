@@ -64,11 +64,13 @@ impl ObservatoryApp {
             return;
         }
         let mut diff_text = snapshot.git.diff.clone();
+        let viewer_height = (ui.clip_rect().height() * 0.65).clamp(320.0, 720.0);
         egui::ScrollArea::both()
             .id_salt("git-diff-scroll")
             .auto_shrink([false, false])
-            .max_height(ui.available_height().max(1.0))
+            .max_height(viewer_height)
             .show(ui, |ui| {
+                ui.set_min_height(viewer_height);
                 ui.add(
                     egui::TextEdit::multiline(&mut diff_text)
                         .font(egui::TextStyle::Monospace)

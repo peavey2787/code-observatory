@@ -22,7 +22,7 @@ POPOUT='crates/observatory-app/src/app/observe/support/popout.rs'
 SETTINGS='crates/observatory-project-state/src/settings.rs'
 ENGINE='crates/observatory-engine/src/lib.rs'
 
-for marker in overview-scroll impact-scroll review-scroll guardrails-scroll; do
+for marker in overview-scroll impact-scroll review-scroll diff-page-scroll guardrails-scroll; do
   grep -Fq "$marker" "$APP"
 done
 
@@ -89,6 +89,8 @@ PY
 grep -Fq 'pub fn scroll_page' "$WIDGETS"
 grep -Fq 'pub fn responsive_grid' "$WIDGETS"
 grep -Fq 'safe-editor-content-scroll' "$EDITOR"
+grep -Fq 'git-diff-scroll' crates/observatory-app/src/app/diff.rs
+grep -Fq 'ui.clip_rect().height()' crates/observatory-app/src/app/diff.rs
 grep -Fq 'ScrollArea::both()' "$EDITOR"
 grep -Fq '.desired_rows(desired_rows)' "$EDITOR"
 grep -Fq 'responsive_grid(ui, 180.0, 4, &summary_cards' "$OVERVIEW"

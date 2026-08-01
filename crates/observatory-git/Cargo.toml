@@ -13,3 +13,6 @@ observatory-languages = { path = "../observatory-languages" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

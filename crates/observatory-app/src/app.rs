@@ -173,7 +173,9 @@ impl eframe::App for ObservatoryApp {
                 View::Review => crate::widgets::scroll_page(ui, "review-scroll", |ui| {
                     self.review_view(ui)
                 }),
-                View::Diff => self.diff_view(ui),
+                View::Diff => crate::widgets::scroll_page(ui, "diff-page-scroll", |ui| {
+                    self.diff_view(ui)
+                }),
                 View::Guardrails => crate::widgets::scroll_page(
                     ui,
                     "guardrails-scroll",
