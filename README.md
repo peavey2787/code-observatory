@@ -2,6 +2,14 @@
 
 Code Observatory is a Rust desktop application for understanding and governing a live codebase. It is intentionally not editor-first. The primary workflow is to observe structure, symbols, references, Git changes, quality trends, architectural locks, regressions, and impact before touching source text.
 
+<p align="center">
+  <img
+    src="assets/code-observatory-logo.png"
+    alt="Code Observatory"
+    width="760"
+  />
+</p>
+
 ## What is included
 
 - A smooth native GUI built with `eframe`/`egui`.
